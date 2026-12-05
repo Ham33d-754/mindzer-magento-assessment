@@ -1,0 +1,209 @@
+<?php
+/**
+ * Frequently Bought Together (Hyva / Alpine.js).
+ *
+ * How it adds to the cart: it re-uses Magento's own add-to-cart request. The main product form
+ * (#product_addtocart_form) is serialised, so the selected configurable options, quantity and gift
+ * options of the main product come along, and the ticked products are passed in the standard
+ * "related_product" field, which Checkout\Controller\Cart\Add already adds in the same request.
+ * The mini cart is refreshed by reloading the customer section data, Hyva's private-content mechanism.
+ *
+ * @var \Magento\Catalog\Block\Product\View $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Hyva\Theme\Model\ViewModelRegistry $viewModels
+ */
+
+/** @var \Mindzer\FrequentlyBoughtTogether\ViewModel\FrequentlyBoughtTogether $viewModel */
+$viewModel = $block->getData('view_model');
+$product = $block->getProduct();
+if (!$product || !$viewModel->canShow($product)) {
+    return;
+}
+$items = $viewModel->getItems($product);
+?>
+<section class="mindzer-fbt container my-8"
+         x-data="initMindzerFrequentlyBoughtTogether"
+         data-config="<?= $escaper->escapeHtmlAttr($viewModel->getJsConfig($product)) ?>"
+         @update-product-final-price.window="onMainPriceChange"
+         aria-labelledby="mindzer-fbt-title">
+    <h2 id="mindzer-fbt-title" class="text-2xl font-medium mb-4">
+        <?= $escaper->escapeHtml(__('Frequently Bought Together')) ?>
+    </h2>
+
+    <div class="card flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <ul class="flex flex-col gap-3">
+            <li class="flex items-center gap-3">
+                <input type="checkbox" checked disabled
+                       class="form-checkbox"
+                       id="mindzer-fbt-main"
+                       aria-describedby="mindzer-fbt-main-note">
+                <label for="mindzer-fbt-main" class="flex items-center gap-3">
+                    <span class="font-semibold"><?= $escaper->escapeHtml(__('This item:')) ?></span>
+                    <span><?= $escaper->escapeHtml($product->getName()) ?></span>
+                    <span class="font-semibold"><?= /* @noEscape */ $viewModel->formatPrice($viewModel->getFinalPrice($product)) ?></span>
+                </label>
+                <span id="mindzer-fbt-main-note" class="sr-only"><?= $escaper->escapeHtml(__('Always included')) ?></span>
+            </li>
+            <?php foreach ($items as $item): ?>
+                <?php $itemId = (int) $item->getId(); ?>
+                <li class="flex items-center gap-3">
+                    <input type="checkbox" checked
+                           class="form-checkbox"
+                           id="mindzer-fbt-<?= $itemId ?>"
+                           value="<?= $itemId ?>"
+                           @change="toggle">
+                    <label for="mindzer-fbt-<?= $itemId ?>" class="flex items-center gap-3">
+                        <img src="<?= $escaper->escapeUrl($viewModel->getImageUrl($item)) ?>"
+                             alt="<?= $escaper->escapeHtmlAttr($item->getName()) ?>"
+                             width="48" height="48" loading="lazy"
+                             class="w-12 h-12 object-contain">
+                        <span><?= $escaper->escapeHtml($item->getName()) ?></span>
+                        <span class="font-semibold"><?= /* @noEscape */ $viewModel->formatPrice($viewModel->getFinalPrice($item)) ?></span>
+                    </label>
+                    <a href="<?= $escaper->escapeUrl($item->getProductUrl()) ?>"
+                       class="text-sm underline"
+                       aria-label="<?= $escaper->escapeHtmlAttr(__('View %1', $item->getName())) ?>">
+                        <?= $escaper->escapeHtml(__('View')) ?>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+
+        <div class="flex flex-col items-start gap-2 md:items-end">
+            <p class="text-lg">
+                <?= $escaper->escapeHtml(__('Total price:')) ?>
+                <span class="font-bold" x-text="formattedTotal" aria-live="polite">
+                    <?= /* @noEscape */ $viewModel->formatPrice(
+                        $viewModel->getFinalPrice($product)
+                        + array_sum(array_map([$viewModel, 'getFinalPrice'], $items))
+                    ) ?>
+                </span>
+            </p>
+            <button type="button"
+                    class="btn btn-primary"
+                    @click="addAll"
+                    :disabled="isLoading"
+                    x-text="buttonLabel">
+                <?= $escaper->escapeHtml(__('Add all to cart')) ?>
+            </button>
+        </div>
+    </div>
+</section>
+<script>
+    function initMindzerFrequentlyBoughtTogether() {
+        return {
+            config: {mainPrice: 0, items: [], currency: 'USD', locale: 'en-US'},
+            selected: {},
+            mainPrice: 0,
+            total: 0,
+            isLoading: false,
+            labels: {
+                idle: '<?= $escaper->escapeJs(__('Add all to cart')) ?>',
+                selected: '<?= $escaper->escapeJs(__('Add %1 items to cart')) ?>',
+                loading: '<?= $escaper->escapeJs(__('Adding...')) ?>'
+            },
+
+            init() {
+                this.config = JSON.parse(this.$root.dataset.config);
+                this.mainPrice = this.config.mainPrice;
+                this.config.items.forEach((item) => {
+                    this.selected[item.id] = true;
+                });
+                this.recalculate();
+            },
+
+            toggle(event) {
+                this.selected[event.target.value] = event.target.checked;
+                this.recalculate();
+            },
+
+            // Hyva dispatches this when a configurable/custom option changes the main product price.
+            onMainPriceChange(event) {
+                const price = parseFloat(event.detail);
+                if (!Number.isNaN(price)) {
+                    this.mainPrice = price;
+                    this.recalculate();
+                }
+            },
+
+            recalculate() {
+                this.total = this.config.items.reduce(
+                    (sum, item) => (this.selected[item.id] ? sum + item.price : sum),
+                    this.mainPrice
+                );
+            },
+
+            selectedIds() {
+                return this.config.items.filter((item) => this.selected[item.id]).map((item) => item.id);
+            },
+
+            get formattedTotal() {
+                if (window.hyva && typeof window.hyva.formatPrice === 'function') {
+                    return window.hyva.formatPrice(this.total);
+                }
+                return new Intl.NumberFormat(this.config.locale, {
+                    style: 'currency',
+                    currency: this.config.currency
+                }).format(this.total);
+            },
+
+            get buttonLabel() {
+                if (this.isLoading) {
+                    return this.labels.loading;
+                }
+                const count = this.selectedIds().length + 1;
+                return count > 1 ? this.labels.selected.replace('%1', count) : this.labels.idle;
+            },
+
+            async addAll() {
+                const form = document.getElementById('product_addtocart_form');
+                if (!form) {
+                    return;
+                }
+                // Required options of the main product (e.g. size/colour) must be chosen first.
+                if (!form.reportValidity()) {
+                    form.scrollIntoView({behavior: 'smooth', block: 'center'});
+                    return;
+                }
+
+                const data = new FormData(form);
+                data.set('related_product', this.selectedIds().join(','));
+                if (!data.get('form_key') && window.hyva && typeof window.hyva.getFormKey === 'function') {
+                    data.set('form_key', window.hyva.getFormKey());
+                }
+
+                this.isLoading = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        body: data,
+                        headers: {'X-Requested-With': 'XMLHttpRequest'}
+                    });
+                    const result = await response.json().catch(() => ({}));
+
+                    // Success and error messages are stored in the session by the controller. Reloading
+                    // the customer sections refreshes the mini cart and shows those messages, no page reload.
+                    window.dispatchEvent(new CustomEvent('reload-customer-section-data'));
+
+                    // The controller sends backUrl when the store is set to "redirect to cart after adding".
+                    // On errors it points back to this product page, which we are already on.
+                    if (result.backUrl && new URL(result.backUrl, window.location.href).pathname !== window.location.pathname) {
+                        window.location.href = result.backUrl;
+                    }
+                } catch (error) {
+                    console.error('Frequently Bought Together: add to cart failed', error);
+                    window.dispatchEvent(new CustomEvent('reload-customer-section-data'));
+                } finally {
+                    this.isLoading = false;
+                }
+            }
+        };
+    }
+
+    window.addEventListener('alpine:init', () => {
+        Alpine.data('initMindzerFrequentlyBoughtTogether', initMindzerFrequentlyBoughtTogether);
+    }, {once: true});
+</script>
+<?php if (isset($hyvaCsp)) {
+    $hyvaCsp->registerInlineScript();
+} ?>
