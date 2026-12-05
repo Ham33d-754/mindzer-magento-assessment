@@ -204,3 +204,110 @@ Command:
 ```bash
 docker compose exec phpfpm grep -n "getData(self::CODE\|getTotalAmount(self::CODE" app/code/Mindzer/GiftMessagePlus
 ```
+
+## Commands Output
+
+### Sample Data package verification
+
+**Command:**
+
+```bash
+docker compose exec phpfpm composer show | grep sample-data
+```
+
+**Output:**
+
+```text
+magento/module-sample-data 100.4.7
+```
+
+**Command:**
+
+```bash
+docker compose exec phpfpm bin/magento module:status | grep SampleData
+```
+
+**Output:**
+
+```text
+Magento_SampleData
+```
+
+### Sample Data package installation
+
+**Commands executed:**
+
+```bash
+docker compose exec phpfpm composer remove magento/sample-data-media --no-update
+docker compose exec phpfpm composer update magento/sample-data-media
+docker compose exec phpfpm composer install
+```
+
+The Composer update removed `magento/sample-data-media` and installed 19 sample-data packages.
+
+**Installed packages:**
+
+```text
+magento/module-catalog-sample-data (100.4.5)
+magento/module-bundle-sample-data (100.4.5)
+magento/module-theme-sample-data (100.4.5)
+magento/module-cms-sample-data (100.4.5)
+magento/module-customer-sample-data (100.4.5)
+magento/module-downloadable-sample-data (100.4.5)
+magento/module-grouped-product-sample-data (100.4.5)
+magento/module-msrp-sample-data (100.4.5)
+magento/module-offline-shipping-sample-data (100.4.5)
+magento/module-product-links-sample-data (100.4.5)
+magento/module-review-sample-data (100.4.5)
+magento/module-catalog-rule-sample-data (100.4.5)
+magento/module-sales-rule-sample-data (100.4.5)
+magento/module-configurable-sample-data (100.4.5)
+magento/module-sales-sample-data (100.4.5)
+magento/module-swatches-sample-data (100.4.5)
+magento/module-tax-sample-data (100.4.5)
+magento/module-widget-sample-data (100.4.5)
+magento/module-wishlist-sample-data (100.4.5)
+```
+
+Composer completed installation and generated autoload files. It also reported:
+
+- Several abandoned packages.
+- Two security vulnerability advisories affecting one package.
+- 142 packages looking for funding.
+
+The subsequent `composer install` reported:
+
+```text
+Nothing to install, update or remove
+Generating autoload files
+```
+
+### Sample Data media archive access test
+
+A request was made to test access to the protected Magento sample-data media archive using the saved Composer authentication credentials.
+
+**Command:**
+
+```bash
+docker compose exec -T phpfpm sh -s <<'EOF'
+AUTH="$(composer config --global home)/auth.json"
+[ -f auth.json ] && AUTH=auth.json
+php -r '$a=json_decode(file_get_contents($argv[1]),true)["http-basic"]["repo.magento.com"]; file_put_contents("/tmp/.netrc-m2","machine repo.magento.com login ".$a["username"]." password ".$a["password"]."\n");' "$AUTH"
+curl -s -L --netrc-file /tmp/.netrc-m2 -r 0-1048575 -o /dev/null \
+  -w "HTTP %{http_code} after %{num_redirects} redirect(s), %{size_download} bytes, %{speed_download} bytes/s\n" \
+  https://repo.magento.com/archives/magento/sample-data-media/magento-sample-data-media-100.4.0.0.zip
+rm -f /tmp/.netrc-m2
+EOF
+```
+
+**Output:**
+
+```text
+HTTP 403 after 0 redirect(s), 9 bytes, 13 bytes/s
+```
+
+**Result:**
+
+- The 19 sample-data module packages were installed successfully.
+- The `magento/sample-data-media` archive remained inaccessible; the request returned HTTP 403.
+- The sample-data media package was removed from the Composer dependency installation.
