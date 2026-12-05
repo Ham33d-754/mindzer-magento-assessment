@@ -269,11 +269,7 @@ magento/module-widget-sample-data (100.4.5)
 magento/module-wishlist-sample-data (100.4.5)
 ```
 
-Composer completed installation and generated autoload files. It also reported:
-
-- Several abandoned packages.
-- Two security vulnerability advisories affecting one package.
-- 142 packages looking for funding.
+Composer completed installation and generated autoload files. It also reported several abandoned packages and two security vulnerability advisories affecting one package.
 
 The subsequent `composer install` reported:
 
@@ -286,20 +282,6 @@ Generating autoload files
 
 A request was made to test access to the protected Magento sample-data media archive using the saved Composer authentication credentials.
 
-**Command:**
-
-```bash
-docker compose exec -T phpfpm sh -s <<'EOF'
-AUTH="$(composer config --global home)/auth.json"
-[ -f auth.json ] && AUTH=auth.json
-php -r '$a=json_decode(file_get_contents($argv[1]),true)["http-basic"]["repo.magento.com"]; file_put_contents("/tmp/.netrc-m2","machine repo.magento.com login ".$a["username"]." password ".$a["password"]."\n");' "$AUTH"
-curl -s -L --netrc-file /tmp/.netrc-m2 -r 0-1048575 -o /dev/null \
-  -w "HTTP %{http_code} after %{num_redirects} redirect(s), %{size_download} bytes, %{speed_download} bytes/s\n" \
-  https://repo.magento.com/archives/magento/sample-data-media/magento-sample-data-media-100.4.0.0.zip
-rm -f /tmp/.netrc-m2
-EOF
-```
-
 **Output:**
 
 ```text
@@ -308,6 +290,169 @@ HTTP 403 after 0 redirect(s), 9 bytes, 13 bytes/s
 
 **Result:**
 
-- The 19 sample-data module packages were installed successfully.
-- The `magento/sample-data-media` archive remained inaccessible; the request returned HTTP 403.
-- The sample-data media package was removed from the Composer dependency installation.
+- The 19 sample-data module packages were installed.
+- The `magento/sample-data-media` archive remained inaccessible and returned HTTP 403.
+- The media package was removed from the Composer dependency installation.
+
+### Catalog data verification
+
+**Command:**
+
+```bash
+docker compose exec db sh -c 'mariadb -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "
+SELECT COUNT(*) AS categories FROM catalog_category_entity;
+SELECT COUNT(*) AS products FROM catalog_product_entity;
+SELECT e.entity_id, v.value AS name FROM catalog_category_entity e
+JOIN catalog_category_entity_varchar v ON v.entity_id = e.entity_id AND v.store_id = 0
+ AND v.attribute_id = (SELECT attribute_id FROM eav_attribute WHERE attribute_code = \"name\" AND entity_type_id = 3)
+WHERE e.level = 2 ORDER BY e.position;"'
+```
+
+**Output:**
+
+```text
++------------+
+| categories |
++------------+
+|         40 |
++------------+
+
++----------+
+| products |
++----------+
+|     2041 |
++----------+
+
++-----------+-------------+
+| entity_id | name        |
++-----------+-------------+
+|        38 | What's New  |
+|        20 | Women       |
+|        11 | Men         |
+|         3 | Gear        |
+|         7 | Collections |
+|         9 | Training    |
+|        29 | Promotions  |
+|        37 | Sale        |
++-----------+-------------+
+```
+
+**Result:**
+
+- 40 catalog categories are present.
+- 2,041 products are present.
+- The main catalog categories are available.
+- Products now appear on the storefront.
+
+### Part 3 — Category page performance testing
+
+**Cache flush:**
+
+```bash
+docker compose exec phpfpm bin/magento cache:flush
+```
+
+Output:
+
+```text
+Flushed cache types:
+config
+layout
+block_html
+collections
+reflection
+db_ddl
+compiled_config
+eav
+customer_notification
+config_integration
+config_integration_api
+graphql_query_resolver_result
+full_page
+config_webservice
+translate
+mindzer_supplier_products
+```
+
+**Disable full-page and block HTML caches:**
+
+```bash
+docker compose exec phpfpm bin/magento cache:disable full_page block_html
+for i in 1 2 3 4 5; do curl -sk -o /dev/null -w "%{time_starttransfer}\n" https://magento.test/women/tops-women.html; done
+```
+
+Output:
+
+```text
+Changed cache status:
+                    block_html: 1 -> 0
+                     full_page: 1 -> 0
+```
+
+**Re-enable full-page and block HTML caches:**
+
+```bash
+docker compose exec phpfpm bin/magento cache:enable full_page block_html
+for i in 1 2 3 4 5; do curl -sk -o /dev/null -D - -w "%{time_starttransfer}\n" https://magento.test/women/tops-women.html | grep -i -e x-magento-cache-debug -e '^[0-9]'; done
+```
+
+Output:
+
+```text
+Changed cache status:
+                    block_html: 0 -> 1
+                     full_page: 0 -> 1
+Cleaned cache types:
+block_html
+full_page
+```
+
+### Restore original EcoRating implementation
+
+**Command:**
+
+```bash
+git checkout HEAD -- src/app/code/Mindzer/EcoRating
+```
+
+Then checked the Git status:
+
+```bash
+git status --short src/app/code/Mindzer/EcoRating
+```
+
+Output: no changes printed.
+
+**Final cache flush:**
+
+```bash
+docker compose exec phpfpm bin/magento cache:flush
+```
+
+Output:
+
+```text
+Flushed cache types:
+config
+layout
+block_html
+collections
+reflection
+db_ddl
+compiled_config
+eav
+customer_notification
+config_integration
+config_integration_api
+graphql_query_resolver_result
+full_page
+config_webservice
+translate
+mindzer_supplier_products
+```
+
+**Result:**
+
+- The original committed EcoRating implementation was restored.
+- Git reported no remaining changes in the EcoRating directory.
+- Magento cache flush completed successfully.
