@@ -40,9 +40,38 @@ Code for Parts 2–5 was written on a machine without PHP or Docker. "Passed" me
 | Magento 2.4.9 installed, containers healthy, storefront reachable at `magento.test` | Passed |
 | Hyvä 1.5.5 installed, child theme `Mindzer/custom-hyva` built and selected | Passed |
 | Mindzer modules enabled, `setup:upgrade` and cache flush complete | Passed |
+| Child theme CSS rebuild (`bin/hyva-build`, 373 ms) | Passed |
+| Step 0 on the latest code: `setup:upgrade`, `setup:di:compile` (no errors), `cache:flush`, all four modules enabled | Passed |
+| Categories in the navigation bar | **Failed**: no navigation bar, no categories. See problem 1.A |
+
+### Problem 1.A: no navigation bar and no categories
+- **Seen in the store:** the header has no category menu and there are no category pages.
+- **Likely cause:** the Luma sample data is not installed. `src/composer.json` only requires Magento and Hyvä; none of the `magento/module-*-sample-data` packages are there (`Magento_SampleData` in `config.php` is only the core helper module). Hyvä's menu lists the subcategories of the store's root category, and a fresh install has none.
+- **Why it matters beyond the menu:** Part 3 needs real category pages, EcoRating reads the sample-data attributes `material`, `eco_collection` and `performance_fabric`, and Part 4 needs products with related products.
 
 ### Steps to solve
-Nothing is open. The setup problems and their solutions are in report.md, Part 1.
+1. Confirm there are no categories (lists categories and counts products):
+   ```bash
+   docker compose exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "
+   SELECT e.entity_id, e.level, v.value AS name FROM catalog_category_entity e
+   JOIN catalog_category_entity_varchar v ON v.entity_id = e.entity_id AND v.store_id = 0
+    AND v.attribute_id = (SELECT attribute_id FROM eav_attribute WHERE attribute_code = \"name\" AND entity_type_id = 3)
+   ORDER BY e.level, e.entity_id LIMIT 20;
+   SELECT COUNT(*) AS products FROM catalog_product_entity;"'
+   ```
+   Only "Root Catalog" and "Default Category" means the sample data is missing.
+2. Install the sample data (uses the repo.magento.com keys in `src/auth.json`; `setup:upgrade` takes several minutes):
+   ```bash
+   docker compose exec phpfpm php -d memory_limit=-1 bin/magento sampledata:deploy
+   docker compose exec phpfpm bin/magento setup:upgrade
+   docker compose exec phpfpm bin/magento indexer:reindex
+   docker compose exec phpfpm bin/magento cache:flush
+   ```
+   Then commit `src/composer.json` and `src/composer.lock` (they now list the sample-data packages).
+3. If step 1 shows categories already exist: in the admin (Catalog > Categories) make sure they are enabled and "Include in Menu" is Yes, under the root category used by the store (Stores > All Stores > Main Website Store > Root Category). Then `indexer:reindex` and `cache:flush`.
+4. Reload the storefront: the menu shows the Luma categories (What's New, Women, Men, Gear, Training, Sale).
+
+The other setup problems and their solutions are in report.md, Part 1.
 
 If the child theme's CSS needs rebuilding (for example after a template gets new Tailwind classes):
 ```bash
@@ -63,21 +92,29 @@ docker compose exec phpfpm bin/magento cache:flush
 | Cart page loads (no `GiftConfig` error) | Passed |
 | Gift message shows in the cart | Passed |
 | Gift wrap fee is included in the grand total | Passed |
-| Separate "Gift Wrapping" row in the cart totals | **Open**: see problem 2.A |
-| Different messages for the same product give separate cart lines | Not tested yet |
+| Separate "Gift Wrapping" row in the cart totals | Passed (row above Grand Total; `quote_address.mindzer_giftwrap_amount` = 10.0000; fixed `fetch()` present) |
+| Different messages for the same product give separate cart lines | **Failed** on the first version: after updating the cart both lines showed `hello again world`. Fixed, to re-test: see problem 2.B |
+| Editing a cart line keeps its gift message | Not tested yet (new, see problem 2.B) |
 | Gift data copied to the order | Not tested yet |
 | Invoice and credit memo include the fee | Not tested yet |
 | Fee row in admin, customer account, print views and emails | Not tested yet |
 | Fee row in invoice and credit memo PDFs | Not tested yet |
-| `setup:di:compile` | Not tested yet (step 0.2) |
+| `setup:di:compile` | Passed |
 
-### Problem 2.A: the "Gift Wrapping" row is missing from the cart totals
+### Problem 2.A: the "Gift Wrapping" row is missing from the cart totals (solved)
 - **Seen in the store:** the gift form works, the message is saved and the fee is in the grand total, but the cart totals have no separate "Gift Wrapping" row.
 - **Cause:** that store was running a version of `GiftWrapFee::fetch()` that read the amount with `$total->getTotalAmount('mindzer_giftwrap')`.
   - To display totals, Magento (`Quote\TotalsReader::fetch()`) builds a new `Total` object from the quote address data using `setData()`.
   - Only `setTotalAmount()` fills the object's internal `totalAmounts` array. On the new object it is empty, so `getTotalAmount()` always returns 0 and `fetch()` returns no row.
   - The grand total is still right because it is calculated in `collect()`, which never calls `fetch()`.
 - **Fix (commit `dee8d8d`):** `fetch()` reads `$total->getData('mindzer_giftwrap_amount')`, the address field that the collector filled. Core totals such as shipping and discount read their values the same way.
+
+**Result:** confirmed in the store: the row appears above Grand Total, and the shipping address stores 10.0000.
+
+### Problem 2.B: one cart line's gift message replaced by another's
+- **Seen in the store:** two lines of the same product with different messages were shown correctly; after updating the cart both lines showed `hello again world`.
+- **Cause:** the line's message columns were copied from whichever request last touched the line, and the option that keeps lines apart only stored a hash, so the line could not "remember" its own message. In addition, the cart's **Edit** page opened with an empty gift box, so saving an edit wiped or moved the message. Details: report.md, Part 2, Problem 9.
+- **Fix:** the line's `mindzer_gift_options` option now stores the message and wrap choice, and the columns are always set from the line's own option. The Edit page pre-fills the gift form from the line.
 
 ### Steps to solve
 1. Do step 0 (pull, `setup:upgrade`, `setup:di:compile`, `cache:flush`). `setup:upgrade` also registers the new `etc/pdf.xml`.
@@ -93,7 +130,16 @@ docker compose exec phpfpm bin/magento cache:flush
    ```
    - **The shipping row's amount is 0 or NULL:** the fee was not calculated. Check `mindzer_gift_wrap` on the `quote_item` rows, and that the module is enabled for the store (Stores > Configuration > Mindzer > Gift Message Plus).
    - **The amount is filled but there is still no row:** Hyvä's cart totals template is not showing this total. Send the output of `docker compose exec phpfpm ls vendor/hyva-themes/magento2-default-theme/Magento_Checkout/templates/php-cart/` so the template can be checked.
-5. **Separate cart lines:** add a product with message "A" and wrapping ticked, then the same product with message "B". The cart must show two lines, each with its own message. Adding the same product again with message "A" must raise that line's quantity instead of adding a third line.
+5. **Separate cart lines (problem 2.B):** after step 0, **empty the cart first** (lines created by the old version store a hash instead of the message). Then:
+   - add a product with message "A" and wrapping ticked, then the same product with message "B": two lines, each with its own message;
+   - change a quantity and click "Update Shopping Cart": each line keeps its own message;
+   - add the same product again with message "A": line A's quantity goes up, no third line;
+   - click **Edit** on line B: the gift box shows "B" (and the checkbox state). Click "Update Cart" without changes: line B still has "B". Edit it again, change the text to "C" and save: the line now shows "C" and line A still shows "A".
+   If a line still shows the wrong message, run this and send the output:
+   ```bash
+   docker compose exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT qi.item_id, qi.qty, qi.mindzer_gift_message, qi.mindzer_gift_wrap, o.value AS gift_option FROM quote_item qi LEFT JOIN quote_item_option o ON o.item_id = qi.item_id AND o.code = \"mindzer_gift_options\" WHERE qi.quote_id = (SELECT MAX(quote_id) FROM quote_item) AND qi.parent_item_id IS NULL;"'
+   ```
+   Each line's `mindzer_gift_message` must match the message inside its `gift_option`.
 6. **Order:** go through checkout (Check / Money order and Flat Rate are enabled by default) and place the order. In the admin, open Sales > Orders > the order:
    - the "Gift Messages" section lists each item's message and wrap choice;
    - the totals show a "Gift Wrapping" row, and the grand total includes it.
@@ -109,12 +155,13 @@ docker compose exec phpfpm bin/magento cache:flush
 ### Test results
 | Check | Result |
 |---|---|
-| Before/after load times | Not measured yet |
+| Code review against the original module (same products, order, attributes, labels, formula) | Passed (static review) |
+| Before/after load times | Not measured yet: blocked by problem 1.A (no categories) |
 | Ratings unchanged after the fix | Not tested yet |
 | Category page served from Full Page Cache (`HIT` on repeat requests) | Not tested yet |
 
 ### Steps to solve
-The panel uses Luma sample-data attributes (`material`, `eco_collection`, `performance_fabric`). Use a category with sample-data products, ideally with configurable products (for example `women/tops-women.html`).
+**First solve problem 1.A** (install the sample data): without categories there is no page to measure, and the panel needs the sample-data attributes (`material`, `eco_collection`, `performance_fabric`). Use a category with configurable products, for example `women/tops-women.html`.
 
 1. **Measure "before":** put back the original EcoRating code, without touching anything else:
    ```bash

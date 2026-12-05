@@ -8,7 +8,7 @@ Test results, open items and the commands to finish them are in [findings.md](fi
 | Part | Status | Time spent |
 |---|---|---|
 | 1. Set up the project | Done and running. Hyvä child theme built and selected | _fill in_ |
-| 2. Fix Gift Message Plus | Fixed. Main flow confirmed in the store; the "Gift Wrapping" cart row and the order/invoice steps still to confirm | _fill in_ |
+| 2. Fix Gift Message Plus | Fixed (9 problems). Confirmed in the store: form, saved message, fee, "Gift Wrapping" cart row, DI compile. Separate-lines fix (Problem 9) and order/invoice steps still to confirm | _fill in_ |
 | 3. Fix slow category pages | Fixed. Before/after timings still to measure | _fill in_ |
 | 4. Frequently Bought Together | Built (`Mindzer_FrequentlyBoughtTogether`). Not yet tested in the store | _fill in_ |
 | 5. Supplier API products | Built (`Mindzer_SupplierProducts`). Block renders; products not loading yet in the test store (see findings.md, problem 5.A) | _fill in_ |
@@ -47,7 +47,13 @@ Smaller notes from setup:
 - A quick PHP check that used the ObjectManager failed because the script did not start Magento's ObjectManager first. The check was wrong; the installation was fine.
 - Module names such as `Mindzer_EcoRating` are arguments for `bin/magento module:enable`, not shell commands.
 
-### 1.3 Child theme: steps that were done
+### 1.3 What I tried that did not work
+- **Plain `git clone` on Windows:** failed on long paths (see the table). Fixed with `core.longpaths`.
+- **`bin/magento theme:status`:** not a Magento command. The applied theme is checked in the admin.
+- **A quick ObjectManager check script:** failed because it did not bootstrap Magento first.
+- **The supplier token exactly as read from the PDF:** rejected (`invalid_token`); the PDF font hides capital `I` vs lowercase `l`.
+
+### 1.4 Child theme: steps that were done
 1. Copy the parent's Tailwind setup into the child theme:
    `cp -r src/vendor/hyva-themes/magento2-default-theme/web/tailwind src/app/design/frontend/Mindzer/custom-hyva/web/`
 2. In `custom-hyva/web/tailwind/hyva.config.json`, add to `tailwind.include`:
@@ -62,7 +68,7 @@ Smaller notes from setup:
 
 What the client reported: (1) some pages show an error, (2) the gift form does not appear on the product page.
 
-I found eight problems: those two, plus six the client did not report.
+I found nine problems: those two, plus seven the client did not report. Problem 9 was found while testing Problem 6 in the store.
 
 ### Problem 1: the cart page crashes
 - **Symptom:** the cart page (`checkout/cart`) shows an error. Running `setup:di:compile` also fails.
@@ -103,7 +109,7 @@ I found eight problems: those two, plus six the client did not report.
 ### Problem 6: different gift messages for the same product merge into one cart line (not reported by the client)
 - **Symptom:** add a mug with message "Happy birthday, Sam", then the same mug with message "Congrats, Alex". The cart shows one line with qty 2 and only the second message. One recipient's message is lost.
 - **Root cause:** `Quote\Item::representProduct()` merges cart lines when the product and its custom options match. The buy request, where the gift fields live, is not part of that comparison.
-- **Fix:** `Plugin\Catalog\SeparateGiftLinesPlugin` (after `AbstractType::prepareForCartAdvanced`) adds a custom option holding a hash of the gift choice to the item being added. Identical gift choices still merge; different ones become separate lines. Products added without gift options are unaffected.
+- **Fix:** `Plugin\Catalog\SeparateGiftLinesPlugin` (after `AbstractType::prepareForCartAdvanced`) adds a custom option `mindzer_gift_options` with the gift choice to the item being added. Identical gift choices still merge; different ones become separate lines. Products added without gift options are unaffected. (The first version stored a hash of the choice; see Problem 9 for why it now stores the choice itself.)
 
 ### Problem 7: copying gift data to the order used an observer (cleanup)
 - `sales_quote_submit_before` + `Observer\CopyGiftDataToOrder` worked, but Magento's standard mechanism for copying quote item fields to order item fields is `fieldset.xml` (`quote_convert_item` → `to_order_item`). The observer and `events.xml` were replaced by the fieldset entries.
@@ -115,6 +121,23 @@ I found eight problems: those two, plus six the client did not report.
 ---
 
 ---
+
+### Problem 9: a cart line's gift message can be replaced by another line's message (found in store testing)
+- **Symptom:** in the store, two lines of the same product with different messages were shown correctly at first. After the cart was updated, both lines showed the second message (`hello again world`).
+- **How I found it:** traced every place that writes `mindzer_gift_message` on a cart line. The only writer is the `Processor::prepare()` plugin, and it copied the message from *the incoming request* onto whichever line Magento picked for that request. Then checked what the cart's **Edit** link does: `checkout/cart/configure` reopens the product page pre-filled from the line's buy request through `Product::processBuyRequest()`, which only keeps the product type's own options, so the gift box opened **empty**.
+- **Root cause:** two weaknesses together.
+  1. The line's message columns were a copy of "the last request that touched this line", not of the line's own gift choice. The option that decides which line a request lands on held only a hash, so the real message could not be recovered from the line. Any path that runs `prepare()` on a line with a different request (editing a line, re-adding, cart updates that go through `Quote::updateItem()`) can therefore write another message onto it.
+  2. Editing a line posts an empty message (the form was not pre-filled), which wipes or moves that line's message.
+- **Fix:**
+  - `mindzer_gift_options` now stores the gift choice itself (`{"message": ..., "wrap": ...}`, written and read by `Model\GiftRequest`).
+  - `ItemProcessorPlugin` sets each line's message and wrap columns **from that line's own option**, not from the request. Because the same option decides which line a request lands on, a line's columns always describe that line. Lines without the option get no message; lines with an option from the old (hash) version keep their current values.
+  - New `Plugin\Catalog\PreconfigureGiftFieldsPlugin` (after `AbstractType::processBuyRequest`) carries the gift fields into the Edit page's pre-filled values, and `gift-form.phtml` (now a `Catalog\Block\Product\View` block, so it knows the product) pre-fills the message and checkbox. Saving an edit keeps the message unless the customer changes it.
+  - Grouped products: each item added gets the option (previously only the first one did).
+
+### What I tried that did not work (Part 2)
+- **Reading the fee in `fetch()` with `$total->getTotalAmount()`** (a change made during testing): the "Gift Wrapping" row disappeared from the cart. `TotalsReader::fetch()` passes a new `Total` object filled from the address data with `setData()`, so its internal `totalAmounts` array is empty and `getTotalAmount()` is always 0. Reverted to `getData('mindzer_giftwrap_amount')` (Problem 5); confirmed working in the store.
+- **Keeping cart lines apart with a hash of the gift choice** (first version of Problem 6): lines were separate at first, but the message columns were still copied from the request, and a line edit could put another line's message on it. Replaced by storing the choice itself and reading the columns from it (Problem 9).
+- **Keeping the observer for copying data to the order:** it worked, but was replaced with Magento's standard `fieldset.xml` mechanism (Problem 7).
 
 ## Part 3: Slow category pages
 
@@ -143,6 +166,12 @@ I found eight problems: those two, plus six the client did not report.
 - Replaced the Monte Carlo with its closed-form equivalent, `1 − (2·z₀.₉₅·σ − 0.5)/2` where `σ = √(0.18² + 0.07² + 0.18²·0.07²)`. It is computed once per request. Ratings are unchanged.
 - Products are loaded in one collection with only the needed attributes (`name, sku, material, weight, eco_collection, performance_fabric`). All variants of all configurable products are fetched with one query on `catalog_product_super_link` plus one collection.
 - Material labels are loaded once with `getAllOptions()`.
+- `getIdentities()` (which Magento calls for every block on a page-cache miss, even when the block's HTML comes from the block cache) only fetches the product ids with one query. It no longer recalculates all ratings.
+- Checked against the original module: same product list, same order, same attributes, same material labels and the same formula, so the ratings are unchanged.
+
+### What I tried that did not work (Part 3)
+- **Caching each product's Monte Carlo result** was considered first: it would hide the cost after the first view, but every cache flush or product save would bring back multi-second renders, and the result was a constant anyway. Replacing the simulation with its closed form removes the cost entirely.
+- **Only adding a block cache while keeping `cacheable="false"`:** does not help, because one non-cacheable block still disables Full Page Cache for the whole page. The flag had to go, with cache identities added so the page is still cleared when products change.
 
 ### Load time before / after (to measure)
 The measurements need the running store. Suggested method, run on the same category with the same data:
