@@ -71,9 +71,15 @@ class GiftWrapFee extends AbstractTotal
         return $this;
     }
 
+    /**
+     * Read the amount with getData(), not getTotalAmount(): when totals are displayed (cart, REST,
+     * GraphQL), TotalsReader passes a new Total built with setData() from the quote address data.
+     * That object's internal totalAmounts array is empty, so getTotalAmount() would always return 0
+     * and the "Gift Wrapping" line would disappear. Core collectors (shipping, discount) do the same.
+     */
     public function fetch(Quote $quote, Total $total)
     {
-        $amount = (float) $total->getTotalAmount(self::CODE);
+        $amount = (float) $total->getData(self::CODE . '_amount');
         if ($amount <= 0) {
             return [];
         }

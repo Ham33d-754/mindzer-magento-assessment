@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- Shows the gift wrap fee as its own line in invoice and credit memo PDFs (the PDF grand total already includes it). -->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Sales:etc/pdf_file.xsd">
+    <totals>
+        <total name="mindzer_giftwrap">
+            <title translate="true">Gift Wrapping</title>
+            <source_field>mindzer_giftwrap_amount</source_field>
+            <font_size>7</font_size>
+            <display_zero>false</display_zero>
+            <sort_order>250</sort_order>
+        </total>
+    </totals>
+</config>

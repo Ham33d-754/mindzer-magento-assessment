@@ -82,7 +82,9 @@ I found eight problems: those two, plus six the client did not report.
   - `etc/fieldset.xml` copies the fee from the quote address to the order.
   - New invoice and credit memo totals charge the fee on the first invoice and refund it on the first credit memo, the same way Magento handles shipping.
   - A totals block adds a "Gift Wrapping" row to order, invoice and credit memo totals in the customer account, admin, print views and emails.
+  - `etc/pdf.xml` adds a "Gift Wrapping" line to invoice and credit memo PDFs.
   - The quote total now resets to 0 at the start of each collect, so an address never keeps a stale fee.
+  - `fetch()` reads the amount with `getData('mindzer_giftwrap_amount')`, not `getTotalAmount()`. When totals are displayed, Magento passes `fetch()` a new `Total` object filled from the quote address data, and `getTotalAmount()` on that object always returns 0. Core collectors such as shipping and discount use `getData` in `fetch()` for the same reason.
 
 ### Problem 6: different gift messages for the same product merge into one cart line (not reported by the client)
 - **Symptom:** add a mug with message "Happy birthday, Sam", then the same mug with message "Congrats, Alex". The cart shows one line with qty 2 and only the second message. One recipient's message is lost.
