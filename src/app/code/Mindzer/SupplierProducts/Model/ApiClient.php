@@ -70,12 +70,26 @@ class ApiClient
             'per_page' => self::PER_PAGE,
         ]);
 
+        $token = $this->config->getToken($storeId);
+        $privateKey = $this->config->getPrivateKey($storeId);
+        // A token that could not be decrypted contains control or binary characters. Say so clearly instead
+        // of sending an invalid header and getting an unexplained HTTP 400.
+        foreach (['Token' => $token, 'Private Key' => $privateKey] as $label => $secret) {
+            if (preg_match('/[^\x21-\x7E]/', $secret)) {
+                throw new LocalizedException(__(
+                    'The supplier API %1 is not readable (it contains invalid characters). Save it again in '
+                    . 'Stores > Configuration > Mindzer > Supplier Products.',
+                    $label
+                ));
+            }
+        }
+
         $curl = $this->curlFactory->create();
         $curl->setTimeout($this->config->getTimeout($storeId));
         $curl->setHeaders([
             'Accept' => 'application/json',
-            'Token' => $this->config->getToken($storeId),
-            'Private-Key' => $this->config->getPrivateKey($storeId),
+            'Token' => $token,
+            'Private-Key' => $privateKey,
         ]);
 
         try {
@@ -93,7 +107,11 @@ class ApiClient
         }
 
         if ($status !== 200) {
+            // The API's JSON error code when there is one, otherwise the start of the reply (no secrets in it).
             $error = is_array($data) ? (string) ($data['error']['code'] ?? '') : '';
+            if ($error === '') {
+                $error = mb_substr(trim(preg_replace('/\s+/', ' ', $body)), 0, 120);
+            }
             throw new LocalizedException(__('Supplier API returned HTTP %1 %2', $status, $error));
         }
         if (!is_array($data)) {

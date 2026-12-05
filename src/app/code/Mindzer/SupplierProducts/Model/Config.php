@@ -62,10 +62,23 @@ class Config
         return max(1, (int) $this->scopeConfig->getValue(self::XML_PATH_TIMEOUT, ScopeInterface::SCOPE_STORE, $storeId));
     }
 
+    /**
+     * Values saved in the admin are stored encrypted ("<key version>:<cipher version>:<data>", e.g. "0:3:...").
+     * Values set outside the admin (app/etc/env.php, config:sensitive:set) can be plain text. Decrypting
+     * plain text does not fail: it returns random bytes, which then break the HTTP request (the supplier's
+     * server answers "400 Invalid HTTP request received."). So only values in the encrypted format are
+     * decrypted; anything else is used as it is.
+     */
     private function decrypt(string $path, ?int $storeId): string
     {
-        $value = (string) $this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE, $storeId);
+        $value = trim((string) $this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE, $storeId));
+        if ($value === '') {
+            return '';
+        }
+        if (!preg_match('/^\d+:\d+:/', $value)) {
+            return $value;
+        }
 
-        return $value === '' ? '' : trim($this->encryptor->decrypt($value));
+        return trim($this->encryptor->decrypt($value));
     }
 }
