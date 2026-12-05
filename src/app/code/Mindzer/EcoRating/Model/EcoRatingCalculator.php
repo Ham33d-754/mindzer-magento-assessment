@@ -4,13 +4,22 @@ declare(strict_types=1);
 namespace Mindzer\EcoRating\Model;
 
 use Magento\Catalog\Api\Data\ProductInterface;
-use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
-use Magento\Store\Model\StoreManagerInterface;
-use Mindzer\EcoRating\Model\EmissionCalculator;
 
+/**
+ * Calculates an A-E eco rating from the product's (or its variants') materials and weight.
+ *
+ * Performance notes: this class no longer loads products itself. The caller passes products that
+ * already carry the attributes it needs (material, weight, sku, eco_collection, performance_fabric),
+ * and the variants of a configurable product. Previously every product and every variant was
+ * reloaded with ProductRepository::getById(..., forceReload: true), i.e. a full EAV load per product.
+ */
 class EcoRatingCalculator
 {
+    /** Product attributes the calculator reads; callers must add these to their collections. */
+    public const REQUIRED_ATTRIBUTES = ['name', 'sku', 'material', 'weight', 'eco_collection', 'performance_fabric'];
+
     private const MIN_WEIGHT_KG = 0.1;
     private const DEFAULT_CO2_PER_KG = 6.0;
     private const ECO_COLLECTION_MULTIPLIER = 0.6;
@@ -49,32 +58,34 @@ class EcoRatingCalculator
         'D' => 8.1,
     ];
 
-    public $productRepository;
-    public $storeManager;
-    public $emissionCalculator;
+    /** @var array<string, string>|null material option id => decoded label */
+    private ?array $materialLabels = null;
 
     public function __construct(
-        ProductRepositoryInterface $productRepository,
-        StoreManagerInterface $storeManager,
-        EmissionCalculator $emissionCalculator
+        private readonly EmissionCalculator $emissionCalculator
     ) {
-        $this->productRepository = $productRepository;
-        $this->storeManager = $storeManager;
-        $this->emissionCalculator = $emissionCalculator;
     }
 
-    public function calculate(ProductInterface $product): string
+    /**
+     * @param ProductInterface $product
+     * @param ProductInterface[]|null $variants Pre-loaded child products of a configurable product.
+     *        When null they are loaded through the product type (slow path, kept for other callers).
+     */
+    public function calculate(ProductInterface $product, ?array $variants = null): string
     {
-        $variants = [$product];
         if ($product->getTypeId() === Configurable::TYPE_CODE) {
-            $variants = $product->getTypeInstance()->getUsedProducts($product) ?: [$product];
+            if ($variants === null) {
+                $variants = $product->getTypeInstance()->getUsedProducts($product);
+            }
+        } else {
+            $variants = [];
         }
+        $variants = $variants ?: [$product];
 
-        $storeId = (int) $this->storeManager->getStore()->getId();
+        $parentMaterials = $this->getMaterials($product);
         $scores = [];
         foreach ($variants as $variant) {
-            $variant = $this->productRepository->getById((int) $variant->getId(), false, $storeId, true);
-            $materials = $this->getMaterials($variant) ?: $this->getMaterials($product);
+            $materials = $this->getMaterials($variant) ?: $parentMaterials;
             $weight = max((float) $variant->getWeight(), self::MIN_WEIGHT_KG);
             $scores[] = $this->getCo2PerKg($materials) * $weight;
         }
@@ -87,7 +98,7 @@ class EcoRatingCalculator
             $co2 *= self::PERFORMANCE_FABRIC_MULTIPLIER;
         }
 
-        $confidence = $this->emissionCalculator->calculate($co2, (string) $product->getSku());
+        $confidence = $this->emissionCalculator->calculate($co2);
         if ($confidence < self::MIN_CONFIDENCE) {
             $co2 *= self::LOW_CONFIDENCE_PENALTY;
         }
@@ -101,6 +112,9 @@ class EcoRatingCalculator
         return 'E';
     }
 
+    /**
+     * @return string[] Material labels of the product (the "material" attribute is a multiselect).
+     */
     public function getMaterials(ProductInterface $product): array
     {
         $value = (string) $product->getData('material');
@@ -108,15 +122,49 @@ class EcoRatingCalculator
             return [];
         }
 
-        $labels = [];
+        $labels = $this->getMaterialLabels($product);
+        $result = [];
         foreach (explode(',', $value) as $optionId) {
-            $label = $product->getResource()->getAttribute('material')->getSource()->getOptionText($optionId);
-            if ($label) {
-                $labels[] = html_entity_decode((string) $label, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $optionId = trim($optionId);
+            if (isset($labels[$optionId])) {
+                $result[] = $labels[$optionId];
             }
         }
 
-        return $labels;
+        return $result;
+    }
+
+    /**
+     * Loads all material option labels once. The old code called Source\Table::getOptionText() per value,
+     * which runs a separate database query for each option id on each product.
+     *
+     * @return array<string, string>
+     */
+    private function getMaterialLabels(ProductInterface $product): array
+    {
+        if ($this->materialLabels !== null) {
+            return $this->materialLabels;
+        }
+
+        $this->materialLabels = [];
+        if (!$product instanceof Product) {
+            return $this->materialLabels;
+        }
+
+        $attribute = $product->getResource()->getAttribute('material');
+        if (!$attribute) {
+            return $this->materialLabels;
+        }
+
+        foreach ($attribute->getSource()->getAllOptions(false) as $option) {
+            $label = (string) ($option['label'] ?? '');
+            if ($label !== '') {
+                $this->materialLabels[(string) $option['value']] =
+                    html_entity_decode($label, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            }
+        }
+
+        return $this->materialLabels;
     }
 
     private function getCo2PerKg(array $materials): float
