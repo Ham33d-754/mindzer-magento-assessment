@@ -9,12 +9,16 @@ use Magento\Quote\Model\Quote\Item;
 use Magento\Quote\Model\Quote\Item\Processor;
 use Mindzer\GiftMessagePlus\Model\Config;
 use Mindzer\GiftMessagePlus\Model\GiftRequest;
+use Mindzer\GiftMessagePlus\Plugin\Catalog\SeparateGiftLinesPlugin;
 
 /**
- * Copies the gift message and gift wrap choice from the add-to-cart request to the cart item.
+ * Sets the gift message and gift wrap columns of a cart line.
  *
- * Processor::prepare() is called for every product added to the cart (and again when a cart
- * line is reconfigured), with the buy request that came from the product page form.
+ * Processor::prepare() runs for every line touched by an add-to-cart or a cart line update.
+ * The values are taken from the line's own "mindzer_gift_options" option (see SeparateGiftLinesPlugin),
+ * not from the incoming request. The option is what decides which line a request lands on, so reading
+ * it guarantees that a line's columns always match the line, and one line's message can never be
+ * copied onto another line.
  */
 class ItemProcessorPlugin
 {
@@ -50,9 +54,23 @@ class ItemProcessorPlugin
             return $result;
         }
 
-        $message = $this->giftRequest->getMessage($request);
-        $item->setData('mindzer_gift_message', $message !== '' ? $message : null);
-        $item->setData('mindzer_gift_wrap', $this->giftRequest->isWrapRequested($request) ? 1 : 0);
+        $option = $item->getOptionByCode(SeparateGiftLinesPlugin::OPTION_CODE);
+        if ($option === null) {
+            // A line without gift options.
+            $item->setData('mindzer_gift_message', null);
+            $item->setData('mindzer_gift_wrap', 0);
+
+            return $result;
+        }
+
+        $gift = $this->giftRequest->fromOptionValue((string) $option->getValue());
+        if ($gift === null) {
+            // Value written by an older version of the module (a hash): keep what the line already has.
+            return $result;
+        }
+
+        $item->setData('mindzer_gift_message', $gift['message'] !== '' ? $gift['message'] : null);
+        $item->setData('mindzer_gift_wrap', $gift['wrap'] ? 1 : 0);
 
         return $result;
     }

@@ -4,7 +4,10 @@
  * The fields are tied to the form with the HTML form="product_addtocart_form" attribute, so they are
  * still posted with the normal add-to-cart request.
  *
- * @var \Magento\Framework\View\Element\Template $block
+ * On the cart's Edit page (checkout/cart/configure) the fields are pre-filled with the line's current
+ * gift choice, so saving the edit does not wipe or move the message.
+ *
+ * @var \Magento\Catalog\Block\Product\View $block
  * @var \Magento\Framework\Escaper $escaper
  */
 
@@ -13,6 +16,7 @@ $viewModel = $block->getData('view_model');
 if (!$viewModel->isEnabled()) {
     return;
 }
+$product = $block->getProduct();
 ?>
 <div class="mindzer-gift-form my-6 p-4 border rounded" id="mindzer-gift-form">
     <h3 class="text-lg font-semibold mb-2"><?= $escaper->escapeHtml(__('Make it a gift')) ?></h3>
@@ -24,9 +28,10 @@ if (!$viewModel->isEnabled()) {
               form="product_addtocart_form"
               maxlength="<?= (int) $viewModel->getMaxLength() ?>"
               rows="3"
-              class="form-input w-full"></textarea>
+              class="form-input w-full"><?= $escaper->escapeHtml($viewModel->getPreconfiguredMessage($product)) ?></textarea>
     <label class="flex items-center gap-2 mt-2">
-        <input type="checkbox" id="mindzer_gift_wrap" name="mindzer_gift_wrap" value="1" form="product_addtocart_form">
+        <input type="checkbox" id="mindzer_gift_wrap" name="mindzer_gift_wrap" value="1" form="product_addtocart_form"
+            <?= $viewModel->isWrapPreconfigured($product) ? 'checked' : '' ?>>
         <span><?= $escaper->escapeHtml(__('Add gift wrapping (%1 per item)', $viewModel->getFormattedWrapFee())) ?></span>
     </label>
 </div>

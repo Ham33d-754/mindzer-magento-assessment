@@ -1,12 +1,14 @@
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-    <!-- Copies the gift fields from the add-to-cart request onto the quote item columns. -->
+    <!-- Sets each cart line's gift message / wrap columns from that line's own gift option. -->
     <type name="Magento\Quote\Model\Quote\Item\Processor">
         <plugin name="mindzer_gift_message_copy_request" type="Mindzer\GiftMessagePlus\Plugin\Quote\ItemProcessorPlugin"/>
     </type>
     <!-- Keeps cart lines with different gift options from being merged into one line. -->
     <type name="Magento\Catalog\Model\Product\Type\AbstractType">
         <plugin name="mindzer_gift_message_separate_lines" type="Mindzer\GiftMessagePlus\Plugin\Catalog\SeparateGiftLinesPlugin"/>
+        <!-- Pre-fills the gift form when a cart line is edited (cart > Edit). -->
+        <plugin name="mindzer_gift_message_preconfigure" type="Mindzer\GiftMessagePlus\Plugin\Catalog\PreconfigureGiftFieldsPlugin"/>
     </type>
     <type name="Mindzer\GiftMessagePlus\ViewModel\CartGiftSummary">
         <arguments>

@@ -3,7 +3,7 @@
       xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
         <referenceContainer name="product.info.additional">
-            <block class="Magento\Framework\View\Element\Template"
+            <block class="Magento\Catalog\Block\Product\View"
                    name="mindzer.gift.form"
                    template="Mindzer_GiftMessagePlus::product/gift-form.phtml">
                 <arguments>

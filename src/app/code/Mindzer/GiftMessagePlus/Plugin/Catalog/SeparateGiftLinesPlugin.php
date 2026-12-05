@@ -14,8 +14,10 @@ use Mindzer\GiftMessagePlus\Model\GiftRequest;
  * so without this plugin "Mug + message A" and "Mug + message B" collapse into one line and the
  * second message silently overwrites the first.
  *
- * Adding the gift choice as a custom option on the cart candidate makes it part of the comparison:
- * identical gift choices still merge, different ones become separate lines.
+ * The gift choice is added as a custom option ("mindzer_gift_options") on the cart candidate, so it
+ * becomes part of the comparison: identical gift choices still merge, different ones become separate
+ * lines. The option stores the full choice (message + wrap), and Plugin\Quote\ItemProcessorPlugin
+ * reads each line's message from it, so a line can only ever show its own message.
  */
 class SeparateGiftLinesPlugin
 {
@@ -45,13 +47,13 @@ class SeparateGiftLinesPlugin
             return $result;
         }
 
-        // The first candidate is the product the customer added (the parent for configurables).
-        $candidate = reset($result);
-        if ($candidate instanceof Product && !$candidate->getParentProductId()) {
-            $candidate->addCustomOption(
-                self::OPTION_CODE,
-                hash('sha256', $message . '|' . ($wrap ? '1' : '0'))
-            );
+        $value = $this->giftRequest->toOptionValue($message, $wrap);
+        foreach ($result as $candidate) {
+            // Only top-level lines (simple, configurable parent, bundle parent, each grouped item);
+            // children of configurable/bundle products follow their parent line.
+            if ($candidate instanceof Product && !$candidate->getParentProductId()) {
+                $candidate->addCustomOption(self::OPTION_CODE, $value);
+            }
         }
 
         return $result;
