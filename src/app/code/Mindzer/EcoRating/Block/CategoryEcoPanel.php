@@ -35,8 +35,8 @@ class CategoryEcoPanel extends Template implements IdentityInterface
     /** @var array<int, array{name: string, rating: string, materials: string}>|null */
     private ?array $ratings = null;
 
-    /** @var int[] */
-    private array $productIds = [];
+    /** @var int[]|null */
+    private ?array $productIds = null;
 
     public function __construct(
         Context $context,
@@ -72,8 +72,15 @@ class CategoryEcoPanel extends Template implements IdentityInterface
             return [];
         }
 
+        // Magento asks every block on the page for its identities, even when this block's HTML came from
+        // the block cache. Use the ratings' product ids if they were just calculated, otherwise fetch only
+        // the ids (one query) instead of calculating all ratings again.
+        if ($this->productIds === null) {
+            $storeId = (int) $this->_storeManager->getStore()->getId();
+            $this->productIds = array_map('intval', $this->createCategoryCollection($category, $storeId)->getAllIds());
+        }
+
         $identities = [Category::CACHE_TAG . '_' . $category->getId()];
-        $this->getRatings();
         foreach ($this->productIds as $productId) {
             $identities[] = Product::CACHE_TAG . '_' . $productId;
         }
@@ -95,20 +102,11 @@ class CategoryEcoPanel extends Template implements IdentityInterface
 
         $storeId = (int) $this->_storeManager->getStore()->getId();
 
-        $collection = $this->createProductCollection($storeId);
-        $collection->addCategoryFilter($category)
-            ->addStoreFilter()
-            ->addAttributeToFilter('status', Status::STATUS_ENABLED)
-            ->addAttributeToFilter('visibility', ['in' => [
-                Visibility::VISIBILITY_IN_CATALOG,
-                Visibility::VISIBILITY_BOTH,
-            ]])
-            ->setOrder('entity_id', 'ASC');
-
         /** @var Product[] $products */
-        $products = $collection->getItems();
+        $products = $this->createCategoryCollection($category, $storeId)->getItems();
         $variantsByParent = $this->loadVariants($products, $storeId);
 
+        $this->productIds = [];
         foreach ($products as $product) {
             $productId = (int) $product->getId();
             $this->productIds[] = $productId;
@@ -165,6 +163,24 @@ class CategoryEcoPanel extends Template implements IdentityInterface
         }
 
         return $variantsByParent;
+    }
+
+    /**
+     * The products the panel lists: the same filters and order as the original module.
+     */
+    private function createCategoryCollection(Category $category, int $storeId): Collection
+    {
+        $collection = $this->createProductCollection($storeId);
+        $collection->addCategoryFilter($category)
+            ->addStoreFilter()
+            ->addAttributeToFilter('status', Status::STATUS_ENABLED)
+            ->addAttributeToFilter('visibility', ['in' => [
+                Visibility::VISIBILITY_IN_CATALOG,
+                Visibility::VISIBILITY_BOTH,
+            ]])
+            ->setOrder('entity_id', 'ASC');
+
+        return $collection;
     }
 
     private function createProductCollection(int $storeId): Collection
