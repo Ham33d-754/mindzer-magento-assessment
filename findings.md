@@ -15,7 +15,7 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 
 | Part | State | What is left |
 |---|---|---|
-| 1. Setup | Store, Hyvä and child theme work | **1.A** sample data not installed: no categories, no navigation bar. Blocks Parts 3 and 4 |
+| 1. Setup | Store, Hyvä and child theme work; 19 sample-data modules installed | **1.A** import not run yet (`setup:upgrade`), so still no categories / navigation bar. Images blocked by a 403 (optional, GitHub workaround). Blocks Parts 3 and 4 |
 | 2. Gift Message Plus | Main flow passed, "Gift Wrapping" row passed | Re-test separate cart lines (**2.B**), then order / invoice / credit memo checks |
 | 3. Slow category pages | Code fixed and reviewed | **Blocked by 1.A**: no category page to time. Note: `main` briefly had the original slow code (see 3.A) |
 | 4. Frequently Bought Together | Built | **Blocked by 1.A**: needs products with related products |
@@ -56,71 +56,51 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 | Hyvä 1.5.5 installed, child theme `Mindzer/custom-hyva` built and selected | Passed |
 | Child theme CSS rebuild (`bin/hyva-build`) | Passed |
 | Step 0 on the latest code | Passed |
-| Categories and navigation bar | **Failed**: see 1.A |
+| Sample-data modules installed with Composer (19 packages, without images) | Passed |
+| Sample data imported; categories and navigation bar | **Open**: see 1.A, step 3 |
 
-### Problem 1.A: no categories and no navigation bar (sample data not installed)
+### Problem 1.A: no categories and no navigation bar (sample data)
 
 **Evidence from the store**
-- The database has only `Root Catalog` (id 1) and `Default Category` (id 2), and 1 product. `/women/tops-women.html` returns 404.
-- Hyvä's menu lists the subcategories of the store's root category; there are none, so there is no navigation bar.
+- Before: the database had only `Root Catalog` (id 1) and `Default Category` (id 2), and 1 product. `/women/tops-women.html` returned 404. Hyvä's menu lists the subcategories of the store's root category; there were none, so there was no navigation bar.
 
-**What has been tried**
-| Attempt | Result |
+**What has been done so far**
+| Step | Result |
 |---|---|
-| `bin/magento sampledata:deploy` | First failed with `HTTP 401 Invalid credentials` from the **Hyvä** repository (`hyva-themes.repo.packagist.com`). Fixed by updating the Hyvä credentials. |
-| `sampledata:deploy` again | Composer resolved the packages and wrote them into `src/composer.json` and `src/composer.lock` (committed in `0ce205c`). The 19 module ZIPs downloaded. It then sat without progress on the last package, `magento/sample-data-media` 100.4.0 (`Using HTTP basic authentication ...`, `Downloading .../magento-sample-data-media-100.4.0.0.zip`). |
-| Request to that ZIP without credentials | HTTP 401 (expected: the repository is protected). |
-| A hand-written PHP request to that ZIP with the saved credentials | HTTP 403. |
-| `setup:upgrade` afterwards | `Nothing to import`. As expected: the sample-data modules are not installed into `vendor/` yet, so Magento has nothing to run. |
+| `bin/magento sampledata:deploy` | First failed with `HTTP 401 Invalid credentials` from the **Hyvä** repository. Fixed by updating the Hyvä credentials. |
+| `sampledata:deploy` again | Packages resolved and written to `composer.json` / `composer.lock`. Stalled on the last package, `magento/sample-data-media` 100.4.0 (the product images). Nothing was installed. |
+| `composer show \| grep sample-data` and `module:status \| grep SampleData` | Only `magento/module-sample-data` / `Magento_SampleData` (the core helper). Confirmed: no sample-data module was installed. |
+| `composer remove magento/sample-data-media --no-update`, `composer update magento/sample-data-media`, `composer install` | **Passed.** The image package was removed from `composer.json` / `composer.lock` and the **19 sample-data modules were installed** (all 100.4.5). `composer install` afterwards: `Nothing to install, update or remove`. Composer also reported some abandoned packages and two security advisories for one package (normal for a Magento 2.4.9 dependency tree; not caused by sample data). |
+| Access test for the image archive | `HTTP 403 after 0 redirect(s), 9 bytes`. |
+| Import into the database (`setup:upgrade`) | **Not run yet**: `app/etc/config.php` does not list the new modules yet. |
 
-**Analysis**
-- **Composer did not get a 403.** It authenticated and started downloading; it showed no error, it just did not finish. `magento/sample-data-media` is the product image archive and is by far the largest sample-data package (hundreds of MB), so a slow download looks like a hang.
-- **The 403 came from the hand-written test, so it does not prove a permission problem.** repo.magento.com answers archive requests with a redirect to a separate download server. Two common test mistakes produce a 403 there: sending the `Authorization` header on to that other server, or using a `HEAD` request on a download link that is only signed for `GET`. Composer avoids both. Step 3 below checks this properly.
-- **Because Composer stopped before the install step, none of the 20 packages are installed.** Downloaded ZIPs in Composer's cache are not installed packages. Step 1 confirms this.
-- **The images are not needed to get categories and products.** In the committed `composer.lock`, none of the 19 sample-data modules requires `magento/sample-data-media`; it only adds the image files. Without it, products and categories install normally and show Magento's placeholder image.
-- **Credentials:** the Marketplace keys and the Hyvä token were shown during troubleshooting, so they should be rotated (Marketplace: account > Access Keys; Hyvä: your Hyvä account). `src/auth.json` is git-ignored; keep it that way.
+**What the 403 means**
+- The 403 comes **directly from repo.magento.com** (0 redirects, and a 9-byte reply, the length of the word `Forbidden`). My earlier idea that the hand-written test caused it by forwarding credentials to a download server is therefore wrong: there was no redirect.
+- The keys are accepted for other packages (Magento itself and the 19 sample-data modules came from the same repository), so this is not a simple "wrong password". The repository refuses this one archive to these keys. Adobe documents a 403 on repo.magento.com as an access-key problem (keys missing, wrong, or without access), see [Adobe KB: 403 Forbidden or 404 Not Found from the repo](https://experienceleague.adobe.com/en/docs/experience-cloud-kcs/kbarticles/ka-25968). It does not say why one package would be refused while others work.
+- Note: the test reads `src/auth.json` if it exists, otherwise Composer's global `auth.json`. If those two files hold **different** repo.magento.com keys, the test used the project file.
+- **It does not block anything:** none of the 19 modules depends on the image package. Products and categories work without it and show Magento's placeholder image. The same images are published in Magento's public sample data repository on GitHub ([magento/magento2-sample-data](https://github.com/magento/magento2-sample-data), folder `pub/media`), which needs no Marketplace keys (step 2 below).
+- **Credentials:** the Marketplace keys and the Hyvä token were shown during troubleshooting; rotate them (Marketplace: account > Access Keys; Hyvä: your Hyvä account). `src/auth.json` is git-ignored; keep it that way.
 
 ### Steps to solve
-1. **See what is actually installed** (reads Composer's installed list, not its download cache):
+1. Done: the 19 sample-data modules are installed (see the table).
+2. **Optional: add the product images from GitHub** (about 1 GB; downloads only `pub/media`). In markshust/docker-magento, `pub/media` lives inside the container, so the files are copied in with `docker compose cp`:
    ```bash
-   docker compose exec phpfpm composer show | grep sample-data
-   docker compose exec phpfpm bin/magento module:status | grep SampleData
+   git clone --depth 1 --filter=blob:none --sparse https://github.com/magento/magento2-sample-data.git /tmp/m2-sample-data
+   git -C /tmp/m2-sample-data sparse-checkout set pub/media
+   docker compose cp /tmp/m2-sample-data/pub/media/. phpfpm:/var/www/html/pub/media/
+   docker compose exec -u root phpfpm chown -R app:app /var/www/html/pub/media
+   rm -rf /tmp/m2-sample-data
    ```
-   Expected now: no `magento/module-*-sample-data` lines and no `Magento_*SampleData` modules except `Magento_SampleData`.
-2. **Install the 19 data modules now, without the image archive** (recommended: fastest and does not depend on the large download):
-   ```bash
-   docker compose exec phpfpm composer remove magento/sample-data-media --no-update
-   docker compose exec phpfpm composer update magento/sample-data-media
-   docker compose exec phpfpm composer install
-   ```
-   - The first command removes only the image package from `composer.json`.
-   - The second updates `composer.lock` for that one package only; nothing else is upgraded.
-   - The third installs the 19 modules into `vendor/` from Composer's cache.
-   Check: `docker compose exec phpfpm composer show | grep sample-data` now lists 19 packages.
-3. **Optional: diagnose the image download** (does not print your credentials; only sends them to repo.magento.com, not to the download server it redirects to):
-   ```bash
-   docker compose exec -T phpfpm sh -s <<'EOF'
-   AUTH="$(composer config --global home)/auth.json"
-   [ -f auth.json ] && AUTH=auth.json
-   php -r '$a=json_decode(file_get_contents($argv[1]),true)["http-basic"]["repo.magento.com"]; file_put_contents("/tmp/.netrc-m2","machine repo.magento.com login ".$a["username"]." password ".$a["password"]."\n");' "$AUTH"
-   curl -s -L --netrc-file /tmp/.netrc-m2 -r 0-1048575 -o /dev/null \
-     -w "HTTP %{http_code} after %{num_redirects} redirect(s), %{size_download} bytes, %{speed_download} bytes/s\n" \
-     https://repo.magento.com/archives/magento/sample-data-media/magento-sample-data-media-100.4.0.0.zip
-   rm -f /tmp/.netrc-m2
-   EOF
-   ```
-   - `HTTP 206` (or `200`) with about 1 MB downloaded: access is fine. The earlier "hang" was the large download; note the speed. The images can be added later with `composer require magento/sample-data-media:100.4.*` (leave it running), then `setup:upgrade`.
-   - `HTTP 401`: the Marketplace keys used here are not valid. Create new keys and update `auth.json`.
-   - `HTTP 403` from repo.magento.com itself: the account behind the keys cannot download this package. Generate new keys under the same account you use for Magento Open Source, and check the account has no pending terms to accept.
-4. **Import the sample data and rebuild the indexes** (`setup:upgrade` takes several minutes on the first run):
+   This can also be done after step 3; product image paths are stored in the database and the files are looked up when a page is shown. If you skip it, products show the placeholder image.
+3. **Import the sample data and rebuild the indexes** (the first `setup:upgrade` takes several minutes):
    ```bash
    docker compose exec phpfpm bin/magento setup:upgrade
    docker compose exec phpfpm bin/magento setup:di:compile
    docker compose exec phpfpm bin/magento indexer:reindex
    docker compose exec phpfpm bin/magento cache:flush
    ```
-   This time `setup:upgrade` must **not** say `Nothing to import`; it lists the sample-data modules as they install.
-5. **Check the database:**
+   This time `setup:upgrade` must **not** say `Nothing to import`; it lists the sample-data modules as they install. Afterwards `docker compose exec phpfpm bin/magento module:status | grep SampleData` lists the `Magento_*SampleData` modules.
+4. **Check the database:**
    ```bash
    docker compose exec db sh -c 'mariadb -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "
    SELECT COUNT(*) AS categories FROM catalog_category_entity;
@@ -130,9 +110,9 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
     AND v.attribute_id = (SELECT attribute_id FROM eav_attribute WHERE attribute_code = \"name\" AND entity_type_id = 3)
    WHERE e.level = 2 ORDER BY e.position;"'
    ```
-   Expected: about 40 categories, about 2,000 products, and level-2 categories What's New, Women, Men, Gear, Training, Sale (names may vary slightly).
-6. **Check the storefront:** the navigation bar shows the categories, and `https://magento.test/women/tops-women.html` lists products.
-7. **Commit:** `src/composer.json`, `src/composer.lock` and `src/app/etc/config.php` (it now lists the sample-data modules). Never commit `src/auth.json` or `src/vendor/`.
+   Expected: about 40 categories, about 2,000 products, and level-2 categories such as What's New, Women, Men, Gear, Training, Sale.
+5. **Check the storefront:** the navigation bar shows the categories, and `https://magento.test/women/tops-women.html` lists products.
+6. **Commit:** `src/app/etc/config.php` (it will list the sample-data modules after step 3). `src/composer.json` and `src/composer.lock` are already committed (`1f6892d`/`0ae67c4`). Never commit `src/auth.json`, `src/vendor/` or `src/pub/media/` (all git-ignored).
 
 ---
 
