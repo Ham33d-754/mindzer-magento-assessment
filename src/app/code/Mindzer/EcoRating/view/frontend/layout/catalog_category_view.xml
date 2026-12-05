@@ -1,15 +1,12 @@
 <?xml version="1.0"?>
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
-        <!--
-            Do not mark this block cacheable="false": a single non-cacheable block disables Full Page Cache
-            for the entire category page. The block provides cache identities instead (see CategoryEcoPanel).
-        -->
         <referenceContainer name="content">
             <block class="Mindzer\EcoRating\Block\CategoryEcoPanel"
                    name="mindzer.eco.panel"
                    template="Mindzer_EcoRating::category/eco-panel.phtml"
-                   after="-"/>
+                   after="-"
+                   cacheable="false"/>
         </referenceContainer>
     </body>
 </page>

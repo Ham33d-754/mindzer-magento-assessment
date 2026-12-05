@@ -3,49 +3,49 @@ declare(strict_types=1);
 
 namespace Mindzer\EcoRating\Model;
 
-/**
- * Confidence score (0..1) for a CO2 estimate.
- *
- * The previous implementation ran a 250,000-sample Monte Carlo simulation (500,000 log/sqrt/cos calls
- * plus sorting a 250,000-element array) for every product AND every variant on every category page view.
- *
- * Its result does not depend on the inputs: the spread (p95 - p5) / co2 of co2 * N(1, 0.18) * N(1, 0.07)
- * is scale-free, so $co2 cancels out, and the seed only changes sampling noise. It always returned
- * about 0.93 (measured 0.931..0.933 across seeds), which equals the closed-form value below.
- * The same value is now computed once, in constant time, with identical eco ratings.
- */
 class EmissionCalculator
 {
-    public const MATERIAL_UNCERTAINTY = 0.18;
-    public const WEIGHT_UNCERTAINTY = 0.07;
-    public const CONFIDENCE_BAND = 0.25;
+    const ITERATIONS = 250000;
+    const MATERIAL_UNCERTAINTY = 0.18;
+    const WEIGHT_UNCERTAINTY = 0.07;
+    const CONFIDENCE_BAND = 0.25;
+    const LCG_MODULUS = 2147483647;
+    const LCG_MULTIPLIER = 48271;
 
-    /** z-score of the 95th percentile of a standard normal distribution. */
-    private const Z_95 = 1.6448536269514722;
+    private int $state = 1;
 
-    private ?float $confidence = null;
-
-    public function calculate(float $co2): float
+    public function calculate(float $co2, string $seed): float
     {
-        if ($co2 <= 0.0) {
-            // The old code returned 1.0 here (spread defined as 0).
-            return 1.0;
+        $this->state = (crc32($seed) % (self::LCG_MODULUS - 1)) + 1;
+
+        $samples = [];
+        for ($i = 0; $i < self::ITERATIONS; $i++) {
+            $material = $this->gaussian(1.0, self::MATERIAL_UNCERTAINTY);
+            $weight = $this->gaussian(1.0, self::WEIGHT_UNCERTAINTY);
+            $samples[] = max(0.0, $co2 * $material * $weight);
         }
+        sort($samples);
 
-        return $this->confidence ??= $this->computeConfidence();
-    }
-
-    private function computeConfidence(): float
-    {
-        // Standard deviation of the product of two independent normals with mean 1:
-        // Var(XY) = sx^2 + sy^2 + sx^2 * sy^2
-        $sx = self::MATERIAL_UNCERTAINTY;
-        $sy = self::WEIGHT_UNCERTAINTY;
-        $stdDev = sqrt($sx ** 2 + $sy ** 2 + ($sx * $sy) ** 2);
-
-        // Relative 5th-95th percentile spread.
-        $spread = 2 * self::Z_95 * $stdDev;
+        $count = count($samples);
+        $p5 = $samples[(int) floor($count * 0.05)];
+        $p95 = $samples[(int) floor($count * 0.95)];
+        $spread = $co2 > 0.0 ? ($p95 - $p5) / $co2 : 0.0;
 
         return max(0.0, min(1.0, 1.0 - ($spread - 2 * self::CONFIDENCE_BAND) / 2));
+    }
+
+    private function gaussian(float $mean, float $stdDev): float
+    {
+        $u1 = $this->next();
+        $u2 = $this->next();
+
+        return $mean + $stdDev * sqrt(-2.0 * log($u1)) * cos(2.0 * M_PI * $u2);
+    }
+
+    private function next(): float
+    {
+        $this->state = ($this->state * self::LCG_MULTIPLIER) % self::LCG_MODULUS;
+
+        return $this->state / self::LCG_MODULUS;
     }
 }
