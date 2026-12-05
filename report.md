@@ -173,7 +173,7 @@ I found nine problems: those two, plus seven the client did not report. Problem 
 - **Caching each product's Monte Carlo result** was considered first: it would hide the cost after the first view, but every cache flush or product save would bring back multi-second renders, and the result was a constant anyway. Replacing the simulation with its closed form removes the cost entirely.
 - **Only adding a block cache while keeping `cacheable="false"`:** does not help, because one non-cacheable block still disables Full Page Cache for the whole page. The flag had to go, with cache identities added so the page is still cleared when products change.
 
-### Load time before / after (to measure)
+### Load time before / after
 The measurements need the running store. Suggested method, run on the same category with the same data:
 ```bash
 # Before (checkout the commit before the fix) and after (this commit)
@@ -184,10 +184,12 @@ for i in 1 2 3 4 5; do curl -s -o /dev/null -w "%{time_starttransfer}\n" -D - ht
 ```
 For profiler evidence, run `bin/blackfire enable` (docker-magento) and profile the page, or set `MAGE_PROFILER=html`. The before profile should show `EmissionCalculator::calculate` and `ProductRepository::getById` dominating.
 
-| Scenario | Before | After |
+Measured on `women/tops-women.html` with Luma sample data (2,041 products), time to first byte, with `scripts/measure-part3.sh` (raw output: `part3-timings.txt`):
+
+| Scenario | Before (original code) | After (fixed code) |
 |---|---|---|
-| Cold, FPC + block cache disabled | _measure_ | _measure_ |
-| Warm, FPC enabled | _measure_ (FPC never hits) | _measure_ |
+| FPC + block cache disabled (5 runs) | 30.1, 28.3, 27.3, 25.9, 25.9 s; **median 27.3 s** | _to measure_ |
+| FPC + block cache enabled | 28.1, 28.6, 31.5 s (run stopped after 3); `X-Magento-Cache-Debug: MISS` every time: the page is never cached | _to measure_ |
 
 ---
 
@@ -219,6 +221,7 @@ Module `Mindzer_SupplierProducts`. "From Our Supplier" block on every product pa
 
 ### How the API is handled
 - **Configuration** (Stores > Configuration > Mindzer > Supplier Products): enable flag, API URL, Token, Private Key, cache lifetime, timeout. Token and private key are `obscure` fields stored encrypted, are marked sensitive (left out of `app:config:dump`), and are **not** in `config.xml`, so no secret is committed.
+- **Reading the credentials:** only values in Magento's encrypted format (`<n>:<n>:...`, as saved by the admin) are decrypted. A value set outside the admin as plain text (e.g. in `env.php`) is used as it is. The first version decrypted everything, which turned a plain-text token into random bytes; the supplier's server then answered `400 Invalid HTTP request received.` (found in store testing). The client now also refuses to send a token with invalid characters and logs a clear message.
 - **Requests** (`Model\ApiClient`): `GET <url>?page=N&per_page=50` with headers `Token` and `Private-Key`. The API is paginated (`meta.total_pages`, `per_page` max 50; 30 products today), so all pages are fetched. That's how "show every product" is met. Non-200 responses, transport errors and invalid JSON raise an exception, and the API's error code is logged.
 - **Caching** (`Model\ProductProvider`): the response is stored in a dedicated cache type, "Mindzer Supplier Products", which can be flushed or disabled in Cache Management. Default lifetime is 15 minutes. A "last good" copy is kept for 7 days and served when the API fails. The cache key includes URL + credentials, so changed settings apply immediately.
 - **Display:** the block's Alpine component fetches `mindzer_supplier/products/index` (JSON) after the page loads. Why not render it on the server: product pages are full-page cached, so supplier prices rendered into the HTML would be frozen for the FPC lifetime, and a slow supplier would delay the product page. The JSON fields are display-ready (formatted prices, flags), so the template needs no inline JS expressions.

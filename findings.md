@@ -15,13 +15,13 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 
 | Part | State | What is left |
 |---|---|---|
-| 1. Setup | Done: store, Hyvä, child theme, sample data imported (40 categories, 2,041 products) | Confirm the navigation bar; product images optional (1.A step 2) |
+| 1. Setup | **Done**: store, Hyvä, child theme, sample data (40 categories, 2,041 products), navigation bar and product images | Nothing |
 | 2. Gift Message Plus | Main flow passed, "Gift Wrapping" row passed | Re-test separate cart lines (**2.B**), then order / invoice / credit memo checks |
-| 3. Slow category pages | Code fixed and reviewed | **Timings not captured yet** (3.B): run `scripts/measure-part3.sh` |
-| 4. Frequently Bought Together | Built | Ready to test now that products exist |
-| 5. Supplier API products | Block renders | **5.A** products do not load: waiting for the log line |
+| 3. Slow category pages | Code fixed; **before measured: median 27.3 s**, never cached | **Run `setup:di:compile` now** (3.C), then measure "after" |
+| 4. Frequently Bought Together | Built | Reported as "affected" but not tested yet: run `setup:di:compile` first (3.C), then test and describe what you see (4.A) |
+| 5. Supplier API products | Block renders | **5.A** cause found (unreadable token, HTTP 400) and fixed in code: pull, compile, re-test |
 
-**Order of work:** step 0 → Part 3 timings (3.B) → 2.B → 4 → 5.A.
+**Order of work:** step 0 (includes `setup:di:compile`) → Part 3 "after" timings → 5.A re-test → 2.B → 4.
 
 ---
 
@@ -60,8 +60,8 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 | Sample data imported (`setup:upgrade`, reindex) | Passed: 40 categories, 2,041 products |
 | Top-level categories present | Passed: What's New, Women, Men, Gear, Collections, Training, Promotions, Sale |
 | Products shown on the storefront | Passed |
-| Navigation bar shows the categories | To confirm (not stated in the results) |
-| Product images | Not installed (`sample-data-media` refused with 403); placeholders shown. Optional: 1.A step 2 |
+| Navigation bar shows the categories | Passed |
+| Product images | Passed: visible on the storefront (the Composer image package is still refused with 403; see 1.A) |
 
 ### Problem 1.A: no categories and no navigation bar (sample data): solved
 
@@ -88,18 +88,17 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 - **Credentials:** the Marketplace keys and the Hyvä token were shown during troubleshooting; rotate them (Marketplace: account > Access Keys; Hyvä: your Hyvä account). `src/auth.json` is git-ignored; keep it that way.
 
 ### Steps to solve
-Steps 1 (install the modules) and 3–6 (import, check the database, check the storefront, commit `config.php`) are done. What is left:
-1. **Confirm the navigation bar** shows the categories on `https://magento.test` (desktop and mobile menu).
-2. **Optional: add the product images from GitHub** (about 1 GB; downloads only `pub/media`). In markshust/docker-magento, `pub/media` lives inside the container, so the files are copied in with `docker compose cp`:
-   ```bash
-   git clone --depth 1 --filter=blob:none --sparse https://github.com/magento/magento2-sample-data.git /tmp/m2-sample-data
-   git -C /tmp/m2-sample-data sparse-checkout set pub/media
-   docker compose cp /tmp/m2-sample-data/pub/media/. phpfpm:/var/www/html/pub/media/
-   docker compose exec -u root phpfpm chown -R app:app /var/www/html/pub/media
-   rm -rf /tmp/m2-sample-data
-   docker compose exec phpfpm bin/magento cache:flush
-   ```
-   Product image paths are already in the database, so no re-import is needed. Never commit `src/pub/media/` (git-ignored).
+Nothing is open. All steps of 1.A are done and the storefront shows the navigation bar, categories, products and images.
+
+For reference, if the product images are ever missing again (for example on a new environment), they can be copied from GitHub instead of the refused Composer package:
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/magento/magento2-sample-data.git /tmp/m2-sample-data
+git -C /tmp/m2-sample-data sparse-checkout set pub/media
+docker compose cp /tmp/m2-sample-data/pub/media/. phpfpm:/var/www/html/pub/media/
+docker compose exec -u root phpfpm chown -R app:app /var/www/html/pub/media
+rm -rf /tmp/m2-sample-data
+docker compose exec phpfpm bin/magento cache:flush
+```
 
 ---
 
@@ -161,36 +160,41 @@ Steps 1 (install the modules) and 3–6 (import, check the database, check the s
 | Check | Result |
 |---|---|
 | Code review against the original module (same products, order, attributes, labels, formula) | Passed (static review) |
-| Category page exists (`women/tops-women.html`) | Passed (after sample data, 1.A) |
-| Before/after load times | **Not captured**: see 3.B |
+| Category page exists (`women/tops-women.html`) | Passed |
+| **Before** (original code), caches off: 5 requests | Passed: HTTP 200; 30.1, 28.3, 27.3, 25.9, 25.9 s; **median 27.3 s** |
+| **Before** (original code), caches on | 28.1, 28.6, 31.5 s, `MISS` every time (run stopped with Ctrl+C after 3). Confirms the original `cacheable="false"` keeps the page out of Full Page Cache |
+| **After** (fixed code), caches off / on | **Not measured yet** |
 | Ratings unchanged after the fix | Not tested yet |
-| Category page served from Full Page Cache (`HIT` on repeat requests) | Not tested yet |
+
+Raw output: `part3-timings.txt`. The "before" numbers are also in report.md, Part 3.
 
 ### Problem 3.A: the original slow code was committed to `main` (solved)
-- Commit `0ce205c` replaced `src/app/code/Mindzer/EcoRating` with the original module, so `main` lost the Part 3 fix. Restored in `54832a4`. `main` has the fixed code (checked: it differs from the original in all four changed files).
+- Commit `0ce205c` replaced `src/app/code/Mindzer/EcoRating` with the original module. Restored in `54832a4`.
 
-### Problem 3.B: the first timing run produced no numbers
-- **What the results show:** the cache flush, `cache:disable` and `cache:enable` commands ran, but no timing lines were recorded: no `time_starttransfer` values and no `X-Magento-Cache-Debug` headers.
-- **Which code was measured is unclear:** the "before" step (`git checkout 0bebcaf~1 -- src/app/code/Mindzer/EcoRating`) is not in the results, and the final `git checkout HEAD -- ...` reported no changes, so the working copy already had the fixed code. Even with numbers, both runs would have measured the fixed code.
-- **A problem with the earlier manual steps:** the store runs with compiled dependency injection (`setup:di:compile` was run). The original and fixed `CategoryEcoPanel` have different constructors, so switching the code without recompiling can make the category page fail. The manual steps did not recompile.
-- **Fix:** one script, `scripts/measure-part3.sh`, does the whole measurement: it switches to the original code, recompiles, times 5 requests with caches off and 5 with caches on (each line shows the HTTP status, so a failing page is visible, and the cache header), then does the same for the fixed code, restores the fixed code and saves everything to `part3-timings.txt`.
+### Problem 3.B: the first manual timing run produced no numbers (solved)
+- The manual commands recorded no times, and both runs would have measured the fixed code. Replaced by `scripts/measure-part3.sh`, which produced the "before" numbers above.
+
+### Problem 3.C: the store is still compiled for the original code
+- **What happened:** the script switched to the original code and recompiled. It was stopped with Ctrl+C during the "caches on" runs, which restored the fixed files, but **not the compiled code**. `git checkout HEAD` and `cache:flush` afterwards do not recompile.
+- **Why it matters:** with compiled dependency injection, Magento builds `CategoryEcoPanel` and `EcoRatingCalculator` with the original constructor arguments, but the files now hold the fixed classes, whose constructors are different. Category pages can fail with an error until `setup:di:compile` runs again. Other pages may also behave oddly until then (see 4.A).
+- **Fix in the script:** it now recompiles on the way out after Ctrl+C or an error, and has an `after` mode so the slow "before" run does not have to be repeated.
 
 ### Steps to solve
-1. Pull, and make sure nothing is uncommitted in `src/app/code/Mindzer/EcoRating` (the script refuses to run otherwise).
-2. Run the script (Ubuntu, project root). It takes a few minutes because it recompiles twice:
+1. **First, fix the compiled code** (Ubuntu, `~/Sites/magento`):
    ```bash
-   cd ~/Sites/magento
-   bash scripts/measure-part3.sh
+   git pull
+   docker compose exec phpfpm bin/magento setup:di:compile
+   docker compose exec phpfpm bin/magento cache:flush
    ```
-   Another category can be passed as an argument, e.g. `bash scripts/measure-part3.sh https://magento.test/men/tops-men.html`.
-3. Check the output:
-   - every line shows `HTTP 200`. A `404` means the URL is wrong; a `500` means the code switch failed (check `var/log/exception.log`);
-   - **BEFORE, caches on**: the cache header says `MISS` on every run (the original `cacheable="false"` turns off Full Page Cache for the page);
-   - **AFTER, caches on**: `HIT` from the second run on;
-   - the last check prints nothing (fixed code restored).
-   If the script stops early, run `git checkout HEAD -- src/app/code/Mindzer/EcoRating` and `docker compose exec phpfpm bin/magento setup:di:compile` to get back to the fixed code.
-4. Open the category page and compare the eco ratings panel with a screenshot taken during the "before" run if possible (ratings must be identical).
-5. Commit and push `part3-timings.txt`. The medians go into report.md, Part 3 ("Load time before / after").
+2. **Measure the fixed code only** (about 2–3 minutes; "before" is already done):
+   ```bash
+   bash scripts/measure-part3.sh after
+   ```
+   The results are appended to `part3-timings.txt`. Every line should show `HTTP 200`; with caches on, `HIT` from the second run on. Let it finish: Ctrl+C is safe now (it recompiles), but the numbers would be incomplete.
+3. Open `women/tops-women.html` and check the eco ratings panel shows ratings (A–E) for the products.
+4. Commit and push `part3-timings.txt`. The "after" numbers go into report.md, Part 3.
+
+Usage for other cases: `bash scripts/measure-part3.sh before|after|both [category-url]`.
 
 ---
 
@@ -202,9 +206,18 @@ Steps 1 (install the modules) and 3–6 (import, check the database, check the s
 | Block shows up to 3 related products, total updates when ticking | Not tested yet (unblocked) |
 | One click adds everything; mini cart updates without reload | Not tested yet (unblocked) |
 | Main product with options: the button asks for the options first | Not tested yet (unblocked) |
+| Reported problem | "Affected following the sample-data/catalog changes": no details yet, see 4.A |
+
+### Problem 4.A: reported as "affected", details missing
+- **Reported:** the feature "is currently affected following the sample-data/catalog changes"; none of the checks has been run yet.
+- **What is known:** the store was left compiled for the original EcoRating code (3.C), which can break pages until `setup:di:compile` runs. Fix 3.C first, then test.
+- **Needed to investigate:** which product URL, what is shown (no block, empty block, error page, wrong total, button does nothing), and any error in the browser console or in `var/log/exception.log`:
+  ```bash
+  docker compose exec phpfpm tail -n 30 var/log/exception.log
+  ```
 
 ### Steps to solve
-1. Sample data is now installed and gives many products Related Products; otherwise, in the admin, Catalog > Products > a simple product > "Related Products, Up-Sells, and Cross-Sells" > Add Related Products, pick 3–4 simple in-stock products, save, and `cache:flush`.
+1. Do 3.C step 1 (`setup:di:compile`) first. Sample data gives many products Related Products; otherwise, in the admin, Catalog > Products > a simple product > "Related Products, Up-Sells, and Cross-Sells" > Add Related Products, pick 3–4 simple in-stock products, save, and `cache:flush`.
 2. Open that product: below the main section, the "Frequently Bought Together" block shows it plus up to 3 related products, ticked, with a combined total.
 3. Untick and tick: the total changes straight away.
 4. Click the add-all button. Without a page reload, the mini cart count goes up, the cart has all ticked products, and a success message appears. In the browser's Network tab there is one POST to `checkout/cart/add` with `related_product` set.
@@ -219,35 +232,59 @@ Steps 1 (install the modules) and 3–6 (import, check the database, check the s
 | Check | Result |
 |---|---|
 | "From Our Supplier" block renders on the product page | Passed |
-| 30 supplier products are listed | **Failed**: "Supplier products are not available right now." See 5.A |
+| API URL and enabled flag saved | Passed (`https://supplier-api.mindzerdev.click/v1/products`, enabled `1`) |
+| 30 supplier products are listed | **Failed**: "Supplier products are not available right now." Cause found and fixed in code, to re-test (5.A) |
 | Supplier API reachable with the brief's credentials (tested directly, outside Magento) | Passed: HTTP 200, 30 products, BHD, tax 10 |
 | Special prices, out-of-stock labels, tax note | Not tested yet |
 
-### Problem 5.A: supplier products do not load (waiting for the log line)
-- **What the message means:** the API call from Magento failed and there is no earlier good copy cached. The reason is logged as `Mindzer supplier products: ...`.
-- **Ruled out:** the API itself. Most likely cause: the token was copied from the PDF with lowercase `l` instead of capital `I` (that gives `invalid_token`).
+### Problem 5.A: supplier products do not load (cause found, fix to re-test)
+
+**Log lines from the store**
+```text
+09:47:12  Supplier API returned HTTP 400
+12:29:32  Supplier API request failed: Could not resolve host: supplier-api.mindzerdev.click
+15:17:09  Supplier API returned HTTP 400
+15:17:35  Supplier API returned HTTP 400
+15:56:02  Supplier API returned HTTP 400
+```
+
+**Analysis**
+- The API was tested directly with different inputs:
+
+  | Request | API answer |
+  |---|---|
+  | Correct token and key | HTTP 200, 30 products |
+  | Wrong / missing token or key | HTTP 401 with a JSON error code (`invalid_token`, `invalid_private_key`, `missing_credentials`) |
+  | `per_page` > 50 or `page` < 1 | HTTP 400 `invalid_pagination` (JSON) |
+  | Token containing control/binary characters | **HTTP 400, plain text `Invalid HTTP request received.`** (from the nginx server in front of the API) |
+- The store's 400s have **no error code** after them, so the reply was not the API's JSON. The module only sends `page` ≥ 1 and `per_page` = 50, so it is not `invalid_pagination`. The only request that matches is a **token or key with unreadable characters**.
+- **Root cause (in my code):** `Model\Config` always ran the stored token and key through Magento's decryption. Values saved in the admin are stored encrypted, but values set outside the admin (for example `config:sensitive:set`, or by hand in `app/etc/env.php`) can be plain text. Decrypting plain text does not fail; it returns random bytes, which are then sent as the `Token` header.
+- The single `Could not resolve host` line (12:29) is a one-off DNS failure inside the container; the later requests reached the server, so it is not the main problem.
+
+**Fix (in the code, not yet tested in the store)**
+- `Model\Config` only decrypts values in Magento's encrypted format (`<number>:<number>:...`, e.g. `0:3:...`); plain-text values are used as they are.
+- `Model\ApiClient` refuses to send a token or key with invalid characters and logs a clear message (`The supplier API Token is not readable ... Save it again ...`).
+- When the API answers with an error that is not JSON, the log now includes the start of the reply (for example `HTTP 400 Invalid HTTP request received.`).
 
 ### Steps to solve
-1. Check the settings:
+1. Pull, compile and flush (also needed for 3.C):
    ```bash
-   docker compose exec phpfpm bin/magento config:show mindzer_supplier/api/url
-   docker compose exec phpfpm bin/magento config:show mindzer_supplier/api/enabled
+   git pull
+   docker compose exec phpfpm bin/magento setup:di:compile
+   docker compose exec phpfpm bin/magento cache:flush
    ```
-   The URL must be `https://supplier-api.mindzerdev.click/v1/products`, enabled `1`.
-2. Read the logged reason:
+2. Reload a product page and look at the "From Our Supplier" block.
+3. If it still shows "not available", read the newest log lines:
    ```bash
-   docker compose exec phpfpm sh -c "grep -h 'Mindzer supplier products' var/log/system.log var/log/exception.log 2>/dev/null | tail -5"
+   docker compose exec phpfpm sh -c "grep -h 'Mindzer supplier products' var/log/system.log | tail -3"
    ```
-3. Act on it:
-
-   | Log line | Cause | Fix |
-   |---|---|---|
-   | `HTTP 401 invalid_token` | Wrong token saved | Save it again with a capital `I` in both places (`...BeZYWbE`**`I`**`qgw5`**`I`**`tCy8ZJ`): `docker compose exec phpfpm bin/magento config:sensitive:set mindzer_supplier/api/token '<token>'` |
-   | `HTTP 401` with another code | Wrong private key | `docker compose exec phpfpm bin/magento config:sensitive:set mindzer_supplier/api/private_key '<private key from the brief>'` |
-   | `request failed: Could not resolve host` or an SSL error | The container cannot reach the API | `docker compose exec phpfpm curl -s -o /dev/null -w "%{http_code}\n" https://supplier-api.mindzerdev.click/v1/products` should print `401` |
-   | No matching line | The request never reached the API | Open `https://magento.test/mindzer_supplier/products/index` and check the end of `var/log/exception.log` |
-4. `docker compose exec phpfpm bin/magento cache:flush` and reload a product page (failed calls are not cached).
-5. Check: 30 products with name, SKU, price and image; current specials show the struck-through regular price, expired/future ones only the regular price; 4 products labelled "Out of stock"; the note "Supplier prices, excluding 10% tax."; `https://magento.test/mindzer_supplier/products/index` returns `"error": false`.
+   | Log line | Fix |
+   |---|---|
+   | `... Token is not readable` or `... Private Key is not readable` | Save both again in the admin: Stores > Configuration > Mindzer > Supplier Products (token with capital `I` in both places: `...BeZYWbE`**`I`**`qgw5`**`I`**`tCy8ZJ`; private key from the brief), then `cache:flush` |
+   | `HTTP 401 invalid_token` | Same: the token is wrong (most likely lowercase `l` instead of capital `I`) |
+   | `HTTP 401 invalid_private_key` | Save the private key again |
+   | `Could not resolve host` | Container DNS: `docker compose exec phpfpm curl -s -o /dev/null -w "%{http_code}\n" https://supplier-api.mindzerdev.click/v1/products` should print `401`. If not, restart the containers (`bin/restart`) |
+4. Check: 30 products with name, SKU, price and image; current specials show the struck-through regular price, expired/future ones only the regular price; 4 products labelled "Out of stock"; the note "Supplier prices, excluding 10% tax."; `https://magento.test/mindzer_supplier/products/index` returns `"error": false`.
 
 ---
 
