@@ -1,11 +1,11 @@
 # Findings and Report
 
-Magento Open Source 2.4.9 · Hyvä default theme 1.5.5 · docker-magento environment
+Magento Open Source 2.4.9 · Hyvä default theme 1.5.5 · docker-magento on WSL2 Ubuntu (Windows host)
 
 | Part | Status | Time spent |
 |---|---|---|
-| 1. Set up the project | Done. Child theme Tailwind build still to do (see 1.3) | _fill in_ |
-| 2. Fix Gift Message Plus | Code fixed. Needs a run-through in the store | _fill in_ |
+| 1. Set up the project | Done. Store running, Hyvä child theme built and selected | _fill in_ |
+| 2. Fix Gift Message Plus | Confirmed in the store: form, saved message, fee in grand total. "Gift Wrapping" cart row: fix pushed, to re-check (see 2.1) | _fill in_ |
 | 3. Fix slow category pages | Code fixed. Before/after timings still to measure | _fill in_ |
 | 4. Frequently Bought Together | Built (`Mindzer_FrequentlyBoughtTogether`) | _fill in_ |
 | 5. Supplier API products | Built (`Mindzer_SupplierProducts`) | _fill in_ |
@@ -19,6 +19,9 @@ Magento Open Source 2.4.9 · Hyvä default theme 1.5.5 · docker-magento environ
 ## Part 1: Setup
 
 ### 1.1 What is installed
+- Host: Windows 10 with WSL2 (Ubuntu). The project lives in the Ubuntu filesystem (`~/Sites/magento`). All Magento, Git and Docker commands run in the Ubuntu terminal. Windows PowerShell is only used for host-level changes such as the hosts file.
+- Docker Engine 29.10.1 and Docker Compose 5.8.1. Services: `phpfpm` (PHP), `db` (database), Nginx and Mailcatcher. Magento commands run as `docker compose exec phpfpm bin/magento ...`.
+- Storefront: `https://magento.test`.
 - Magento Open Source 2.4.9 in `src/` (docker-magento layout: `bin/`, `compose*.yaml`, `Makefile`).
 - Hyvä default theme 1.5.5 and the Hyvä theme module 1.5.5 through Composer (`src/composer.json`).
 - Custom modules in `src/app/code/Mindzer/` (`EcoRating`, `GiftMessagePlus`, and the new `FrequentlyBoughtTogether` and `SupplierProducts`).
@@ -32,9 +35,20 @@ Magento Open Source 2.4.9 · Hyvä default theme 1.5.5 · docker-magento environ
 | After that, `git status` listed every file as deleted. | The failed checkout left the index empty while the files were restored on disk. | `git reset` (rebuilds the index from `HEAD`; it does not touch files). |
 | The module code exists twice: in the repository root (`/EcoRating`, `/GiftMessagePlus`) and in `src/app/code/Mindzer/`. | The root copies are the modules as delivered. They were copied into `app/code`, which is where Magento loads them from. | Left in place as the untouched original for reference. All fixes are in `src/app/code/Mindzer/`. The root `GiftMessagePlus/view/frontend/layout/catalog_product_view.xml` still has the original broken container name. |
 | The supplier API token in the brief is rejected (`invalid_token`). | In the PDF font, capital `I` and lowercase `l` look the same. The working token has a capital `I` in both ambiguous places: `...BeZYWbE`**`I`**`qgw5`**`I`**`tCy8ZJ`. | Tried the look-alike variants. The capital-I version works. |
-| The Hyvä child theme has no `web/tailwind` folder. | Only `theme.xml`, `registration.php` and `composer.json` were created. Without its own Tailwind build, the child theme reuses the parent's compiled CSS, so Tailwind classes that appear only in custom templates are missing. | See 1.3. |
+| The Hyvä child theme has no `web/tailwind` folder. | Only `theme.xml`, `registration.php` and `composer.json` were created. Without its own Tailwind build, the child theme reuses the parent's compiled CSS, so Tailwind classes that appear only in custom templates are missing. | Copied the parent's Tailwind setup into `custom-hyva/web/tailwind`, built it to `web/css/styles.css`, and selected the theme (see 1.3). |
+| WSL2 would not start. | The Linux kernel component was missing and hardware virtualization was turned off. | Turned on virtualization and the Windows virtualization features, then installed and updated the WSL components. |
+| Docker returned `permission denied` on `/var/run/docker.sock` without `sudo`. | The Linux user had no access to the Docker socket. | Gave the user access to the Docker socket. Docker now works without `sudo`. |
+| Windows could not resolve `magento.test`. | The local domain only exists inside the dev setup. | Added `127.0.0.1 magento.test` to the Windows hosts file (PowerShell as administrator). |
+| Browser security warning on `https://magento.test`. | The browser does not trust the local development certificate. | Expected for local development, and HTTPS still works. Trusting the local certificate authority removes the warning. |
+| Media Gallery warning during `setup:upgrade`. | There are media files outside the folders the Media Gallery is allowed to index. | Reviewed. It is only a warning, and the upgrade completed. |
+| Admin login asked for two-factor authentication. | Magento turns on 2FA by default. | Turned off the 2FA modules in the local environment only (not something to do in production). |
 
-### 1.3 Child theme: remaining steps (need the running environment)
+Smaller notes from setup:
+- `bin/magento theme:status` is not a Magento command. Check the applied theme in the admin (Content > Design > Configuration).
+- A quick PHP check that used the ObjectManager failed because the script did not start Magento's ObjectManager first. The check was wrong; the installation was fine.
+- Module names such as `Mindzer_EcoRating` are arguments for `bin/magento module:enable`, not shell commands.
+
+### 1.3 Child theme: steps that were done
 1. Copy the parent's Tailwind setup into the child theme:
    `cp -r src/vendor/hyva-themes/magento2-default-theme/web/tailwind src/app/design/frontend/Mindzer/custom-hyva/web/`
 2. In `custom-hyva/web/tailwind/hyva.config.json`, add to `tailwind.include`:
@@ -48,6 +62,34 @@ Magento Open Source 2.4.9 · Hyvä default theme 1.5.5 · docker-magento environ
 ## Part 2: Gift Message Plus
 
 What the client reported: (1) some pages show an error, (2) the gift form does not appear on the product page.
+
+### 2.1 Open item: the "Gift Wrapping" row is missing from the cart totals
+- **Seen in the store:** the gift form works, the message is saved and the fee is in the grand total, but the cart totals have no separate "Gift Wrapping" row.
+- **Cause:** that store was running a version of `GiftWrapFee::fetch()` that read the amount with `$total->getTotalAmount('mindzer_giftwrap')`.
+  - To display totals, Magento (`Quote\TotalsReader::fetch()`) builds a new `Total` object from the quote address data using `setData()`.
+  - Only `setTotalAmount()` fills the object's internal `totalAmounts` array. On the new object it is empty, so `getTotalAmount()` always returns 0 and `fetch()` returns no row.
+  - The grand total is still right because it is calculated in `collect()`, which never calls `fetch()`.
+- **Fix (commit `dee8d8d`):** `fetch()` reads `$total->getData('mindzer_giftwrap_amount')`, the address field that the collector filled. Core totals such as shipping and discount read their values the same way.
+- **To apply and check (Ubuntu, from `~/Sites/magento`):**
+  1. Get the fix and confirm the container sees it:
+     ```bash
+     git pull
+     docker compose exec phpfpm grep -n "getData(self::CODE\|getTotalAmount(self::CODE" app/code/Mindzer/GiftMessagePlus/Model/Total/Quote/GiftWrapFee.php
+     ```
+     The output should show `getData(self::CODE . '_amount')`. If it still shows `getTotalAmount`, the container is using a different copy of the code.
+  2. Apply the change and clear the cache. `setup:upgrade` also registers the new `etc/pdf.xml`.
+     ```bash
+     docker compose exec phpfpm bin/magento setup:upgrade
+     docker compose exec phpfpm bin/magento cache:flush
+     ```
+  3. Reload the cart, or change a quantity so totals are calculated again. The "Gift Wrapping" row should appear.
+  4. If it still does not appear, check that the fee is saved on the cart's shipping address:
+     ```bash
+     docker compose exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT address_id, quote_id, address_type, mindzer_giftwrap_amount, grand_total FROM quote_address ORDER BY address_id DESC LIMIT 4;"'
+     ```
+     - **The shipping row's amount is 0 or NULL:** the fee was not calculated. Check `mindzer_gift_wrap` on the `quote_item` rows, and that the module is enabled for the store.
+     - **The amount is filled but there is still no row:** Hyvä's cart totals template is not showing this total. Check how the templates in `vendor/hyva-themes/magento2-default-theme/Magento_Checkout/templates/php-cart/` render totals.
+
 I found eight problems: those two, plus six the client did not report.
 
 ### Problem 1: the cart page crashes
@@ -209,17 +251,18 @@ Checked against the live API on 2026-12-05.
 
 ## Next steps
 
-Run in the docker-magento environment:
+Run in the Ubuntu terminal from `~/Sites/magento`:
 ```bash
-bin/magento setup:upgrade                 # new modules + new DB columns
-bin/magento setup:di:compile              # also validates plugins (Problem 3 would fail here)
-bin/magento config:set mindzer_supplier/api/url https://supplier-api.mindzerdev.click/v1/products
-bin/magento config:sensitive:set mindzer_supplier/api/token '<token from the brief, with capital I>'
-bin/magento config:sensitive:set mindzer_supplier/api/private_key '<private key from the brief>'
-bin/magento cache:flush
+git pull
+docker compose exec phpfpm bin/magento setup:upgrade      # new modules + new DB columns
+docker compose exec phpfpm bin/magento setup:di:compile   # also validates plugins (Problem 3 would fail here)
+docker compose exec phpfpm bin/magento config:set mindzer_supplier/api/url https://supplier-api.mindzerdev.click/v1/products
+docker compose exec phpfpm bin/magento config:sensitive:set mindzer_supplier/api/token '<token from the brief, with capital I>'
+docker compose exec phpfpm bin/magento config:sensitive:set mindzer_supplier/api/private_key '<private key from the brief>'
+docker compose exec phpfpm bin/magento cache:flush
 ```
 Then:
-1. Child theme Tailwind build and theme selection (section 1.3).
+1. **Part 2 open item:** follow 2.1 to confirm the "Gift Wrapping" cart row.
 2. **Part 2 check:** open a product, enter a message and tick wrapping, add to cart. The cart shows the gift summary and the "Gift Wrapping" total. Add the same product with a different message: you get two lines. Place an order, then check the admin order view (Gift Messages section plus the totals row), create an invoice (fee included), then a credit memo.
 3. **Part 3 check:** measure before/after (commands above) and fill in the table.
 4. **Part 4 check:** in the admin, give a simple product 3–4 Related Products. Tick and untick them (total updates), click the button, and confirm the mini cart updates with no page reload.
