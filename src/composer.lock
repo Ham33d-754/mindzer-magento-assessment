@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "46d1c55f1d20ccaa85d166567ae5e445",
+    "content-hash": "f40e5fe4a8956ef8d6533167e6169326",
     "packages": [
         {
             "name": "2tvenom/cborencode",
@@ -7266,8 +7266,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:25-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-cache-invalidate",
@@ -7821,8 +7820,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:25-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-catalog-sample-data",
@@ -7852,8 +7850,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:25-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-catalog-search",
@@ -8256,8 +8253,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:25-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-cms-url-rewrite",
@@ -8567,8 +8563,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:26-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-contact",
@@ -8969,8 +8964,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:26-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-data-exporter",
@@ -9309,8 +9303,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:26-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-eav",
@@ -10076,8 +10069,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:26-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-import-export",
@@ -14028,8 +14020,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:27-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-multishipping",
@@ -14302,8 +14293,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:27-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-open-search",
@@ -15081,8 +15071,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:27-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-product-video",
@@ -16445,8 +16434,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:27-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-robots",
@@ -16868,8 +16856,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:27-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-sales-sample-data",
@@ -16905,8 +16892,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:28-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-sales-sequence",
@@ -17684,8 +17670,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:28-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-tax",
@@ -17821,8 +17806,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:28-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-theme",
@@ -17924,8 +17908,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:28-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-translation",
@@ -18573,8 +18556,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:28-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/module-wishlist",
@@ -18714,8 +18696,7 @@
                 "OSL-3.0",
                 "AFL-3.0"
             ],
-            "description": "N/A",
-            "published-time": "2026-05-04T05:42:29-05:00"
+            "description": "N/A"
         },
         {
             "name": "magento/page-builder",
@@ -19099,26 +19080,6 @@
                 "AFL-3.0"
             ],
             "description": "eCommerce Platform for Growth (Community Edition)"
-        },
-        {
-            "name": "magento/sample-data-media",
-            "version": "100.4.0",
-            "dist": {
-                "type": "zip",
-                "url": "https://repo.magento.com/archives/magento/sample-data-media/magento-sample-data-media-100.4.0.0.zip",
-                "shasum": "33caf16bf82e557b63b0891d5656f8836385a66a"
-            },
-            "type": "magento2-component",
-            "extra": {
-                "map": [
-                    [
-                        "*",
-                        "pub/media"
-                    ]
-                ]
-            },
-            "description": "Sample Data media files",
-            "published-time": "2020-07-20T13:36:33-05:00"
         },
         {
             "name": "magento/security-package",
@@ -31132,5 +31093,5 @@
     "prefer-lowest": false,
     "platform": {},
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
