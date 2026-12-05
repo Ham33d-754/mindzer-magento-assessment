@@ -73,7 +73,7 @@ class GiftWrapFee extends AbstractTotal
 
     public function fetch(Quote $quote, Total $total)
     {
-        $amount = (float) $total->getData(self::CODE . '_amount');
+        $amount = (float) $total->getTotalAmount(self::CODE);
         if ($amount <= 0) {
             return [];
         }

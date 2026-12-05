@@ -11,6 +11,8 @@
     <type name="Mindzer\GiftMessagePlus\ViewModel\CartGiftSummary">
         <arguments>
             <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+            <argument name="config" xsi:type="object">Mindzer\GiftMessagePlus\Model\Config</argument>
         </arguments>
     </type>
 </config>
+
