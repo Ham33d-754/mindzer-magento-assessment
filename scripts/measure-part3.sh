@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Part 3: measures a category page with the ORIGINAL EcoRating code ("before") and the FIXED code ("after").
+# Part 3: measures a category page with the ORIGINAL EcoRating code ("before") and/or the FIXED code ("after").
 #
-# Run in Ubuntu from the project root (~/Sites/magento):   bash scripts/measure-part3.sh [category-url]
-# Results are printed and saved to part3-timings.txt.
+# Run in Ubuntu from the project root (~/Sites/magento):
+#   bash scripts/measure-part3.sh [before|after|both] [category-url]      (default: both, women/tops-women.html)
+# Results are printed and appended to part3-timings.txt.
 #
 # For each version it:
 #   1. puts that EcoRating version in place (the original comes from the commit before the fix, 0bebcaf~1),
@@ -10,14 +11,21 @@
 #      compiled DI after setup:di:compile, so switching without recompiling breaks the page),
 #   3. times 5 requests with full_page + block_html caches DISABLED (the cost of rendering the page),
 #   4. times 5 requests with the caches ENABLED and shows the X-Magento-Cache-Debug header (HIT / MISS).
-# At the end the fixed code is restored and recompiled. Nothing is committed.
+# The original code takes about 30 s per request, so "before" takes about 6 minutes.
+# At the end (also after Ctrl+C or an error) the fixed code is restored and recompiled. Nothing is committed.
 
 set -euo pipefail
 
-URL="${1:-https://magento.test/women/tops-women.html}"
+MODE="${1:-both}"
+URL="${2:-https://magento.test/women/tops-women.html}"
 MODULE_DIR="src/app/code/Mindzer/EcoRating"
 ORIGINAL_REF="0bebcaf~1"
 OUT="part3-timings.txt"
+
+case "$MODE" in
+    before|after|both) ;;
+    *) echo "Usage: bash scripts/measure-part3.sh [before|after|both] [category-url]" >&2; exit 1 ;;
+esac
 
 magento() { docker compose exec -T phpfpm bin/magento "$@"; }
 
@@ -26,10 +34,21 @@ if [ -n "$(git status --porcelain -- "$MODULE_DIR")" ]; then
     exit 1
 fi
 
-restore_fixed() {
+# Log everything to the terminal and to $OUT (in this shell, so the cleanup below sees SWITCHED).
+exec > >(tee -a "$OUT") 2>&1
+
+# 1 while the compiled code may not match the fixed EcoRating code.
+SWITCHED=1
+cleanup() {
     git checkout HEAD -- "$MODULE_DIR"
+    if [ "$SWITCHED" = 1 ]; then
+        echo "Restoring the fixed EcoRating code and recompiling..." >&2
+        magento setup:di:compile > /dev/null 2>&1 || echo "setup:di:compile failed: run it by hand." >&2
+        magento cache:flush > /dev/null 2>&1 || true
+    fi
 }
-trap restore_fixed EXIT
+trap cleanup EXIT
+trap 'exit 130' INT TERM   # Ctrl+C: exit, which runs cleanup
 
 time_requests() {
     local label="$1"
@@ -45,32 +64,32 @@ time_requests() {
 measure() {
     local name="$1"
     echo
-    echo "=== $name ($(git rev-parse --short HEAD):$MODULE_DIR) ==="
-    magento setup:di:compile > /dev/null
-    magento cache:flush > /dev/null
+    echo "=== $name ==="
+    echo "  recompiling (about 1 minute)..."
+    magento setup:di:compile > /dev/null 2>&1
+    magento cache:flush > /dev/null 2>&1
 
-    magento cache:disable full_page block_html > /dev/null
+    magento cache:disable full_page block_html > /dev/null 2>&1
     time_requests "$name, caches off"
 
-    magento cache:enable full_page block_html > /dev/null
-    magento cache:flush full_page block_html > /dev/null
+    magento cache:enable full_page block_html > /dev/null 2>&1
+    magento cache:flush full_page block_html > /dev/null 2>&1
     time_requests "$name, caches on "
 }
 
-{
-    echo "Part 3 timings for $URL"
-    echo "Date: $(date -u '+%Y-%m-%d %H:%M UTC')"
+echo
+echo "Part 3 timings for $URL (mode: $MODE, code at $(git rev-parse --short HEAD))"
+echo "Date: $(date -u '+%Y-%m-%d %H:%M UTC')"
 
+if [ "$MODE" != after ]; then
     git checkout "$ORIGINAL_REF" -- "$MODULE_DIR"
     measure "BEFORE (original code)"
-
-    restore_fixed
+    git checkout HEAD -- "$MODULE_DIR"
+fi
+if [ "$MODE" != before ]; then
     measure "AFTER (fixed code)"
-
-    echo
-    echo "Check: git status for $MODULE_DIR (must be empty):"
-    git status --short -- "$MODULE_DIR"
-} 2>&1 | tee "$OUT"
+    SWITCHED=0
+fi
 
 echo
 echo "Saved to $OUT"
