@@ -11,7 +11,7 @@ Test results, open items and the commands to finish them are in [findings.md](fi
 | 2. Fix Gift Message Plus | Fixed. Main flow confirmed in the store; the "Gift Wrapping" cart row and the order/invoice steps still to confirm | _fill in_ |
 | 3. Fix slow category pages | Fixed. Before/after timings still to measure | _fill in_ |
 | 4. Frequently Bought Together | Built (`Mindzer_FrequentlyBoughtTogether`). Not yet tested in the store | _fill in_ |
-| 5. Supplier API products | Built (`Mindzer_SupplierProducts`). Block renders; products not loading yet in the test store (see findings.md) | _fill in_ |
+| 5. Supplier API products | Built (`Mindzer_SupplierProducts`). Block renders; products not loading yet in the test store (see findings.md, problem 5.A) | _fill in_ |
 
 ---
 
@@ -61,6 +61,8 @@ Smaller notes from setup:
 ## Part 2: Gift Message Plus
 
 What the client reported: (1) some pages show an error, (2) the gift form does not appear on the product page.
+
+I found eight problems: those two, plus six the client did not report.
 
 ### Problem 1: the cart page crashes
 - **Symptom:** the cart page (`checkout/cart`) shows an error. Running `setup:di:compile` also fails.
