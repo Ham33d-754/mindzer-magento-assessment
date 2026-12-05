@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+    The token and private key deliberately have no default values here: they are secrets and this file is
+    committed to git. Set them in the admin (stored encrypted), or from the CLI:
+    bin/magento config:sensitive:set mindzer_supplier/api/token <value>
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <mindzer_supplier>
+            <api>
+                <enabled>1</enabled>
+                <url>https://supplier-api.mindzerdev.click/v1/products</url>
+                <token backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
+                <private_key backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
+                <cache_lifetime>900</cache_lifetime>
+                <timeout>10</timeout>
+            </api>
+        </mindzer_supplier>
+    </default>
+</config>

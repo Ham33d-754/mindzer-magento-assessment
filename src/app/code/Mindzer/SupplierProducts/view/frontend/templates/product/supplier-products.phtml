@@ -1,0 +1,107 @@
+<?php
+/**
+ * Supplier products on the product page (Hyva / Alpine.js), loaded asynchronously from
+ * mindzer_supplier/products/index. See Controller\Products\Index for why it is not rendered server-side.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+
+/** @var \Mindzer\SupplierProducts\ViewModel\SupplierProducts $viewModel */
+$viewModel = $block->getData('view_model');
+if (!$viewModel->isEnabled()) {
+    return;
+}
+?>
+<section class="mindzer-supplier-products container my-8"
+         x-data="initMindzerSupplierProducts"
+         data-endpoint="<?= $escaper->escapeUrl($viewModel->getEndpointUrl()) ?>"
+         aria-labelledby="mindzer-supplier-title">
+    <h2 id="mindzer-supplier-title" class="text-2xl font-medium mb-4">
+        <?= $escaper->escapeHtml(__('From Our Supplier')) ?>
+    </h2>
+
+    <p x-show="isLoading" class="text-gray-600" role="status">
+        <?= $escaper->escapeHtml(__('Loading supplier products...')) ?>
+    </p>
+    <p x-show="hasError" x-cloak class="text-gray-600" role="status">
+        <?= $escaper->escapeHtml(__('Supplier products are not available right now.')) ?>
+    </p>
+    <p x-show="hasTaxNote" x-cloak class="text-sm text-gray-600 mb-4" x-text="taxNote"></p>
+
+    <ul x-show="hasProducts" x-cloak class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <template x-for="product in products" :key="product.id">
+            <li class="card flex flex-col gap-2">
+                <template x-if="product.imageUrl">
+                    <img :src="product.imageUrl" :alt="product.name" width="160" height="160" loading="lazy"
+                         class="w-full h-40 object-contain">
+                </template>
+                <span class="font-semibold" x-text="product.name"></span>
+                <span class="text-xs text-gray-500" x-text="product.sku"></span>
+                <span class="flex items-baseline gap-2">
+                    <span class="font-bold" x-text="product.displayPrice"></span>
+                    <template x-if="product.hasSpecialPrice">
+                        <span class="line-through text-gray-500 text-sm" x-text="product.regularPrice"></span>
+                    </template>
+                </span>
+                <span x-show="product.isOutOfStock" class="text-sm text-red-700">
+                    <?= $escaper->escapeHtml(__('Out of stock')) ?>
+                </span>
+            </li>
+        </template>
+    </ul>
+</section>
+<script>
+    function initMindzerSupplierProducts() {
+        return {
+            products: [],
+            isLoading: true,
+            hasError: false,
+            taxRate: null,
+            taxTemplate: '<?= $escaper->escapeJs(__('Supplier prices, excluding %1% tax.')) ?>',
+
+            init() {
+                fetch(this.$root.dataset.endpoint, {
+                    headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
+                })
+                    .then((response) => {
+                        if (!response.ok) {
+                            throw new Error('HTTP ' + response.status);
+                        }
+                        return response.json();
+                    })
+                    .then((data) => {
+                        this.products = Array.isArray(data.products) ? data.products : [];
+                        this.taxRate = data.taxRate;
+                        this.hasError = Boolean(data.error) && this.products.length === 0;
+                    })
+                    .catch((error) => {
+                        console.error('Supplier products could not be loaded', error);
+                        this.hasError = true;
+                    })
+                    .finally(() => {
+                        this.isLoading = false;
+                    });
+            },
+
+            get hasProducts() {
+                return this.products.length > 0;
+            },
+
+            get hasTaxNote() {
+                return this.hasProducts && this.taxRate !== null && this.taxRate > 0;
+            },
+
+            get taxNote() {
+                return this.taxTemplate.replace('%1', this.taxRate);
+            }
+        };
+    }
+
+    window.addEventListener('alpine:init', () => {
+        Alpine.data('initMindzerSupplierProducts', initMindzerSupplierProducts);
+    }, {once: true});
+</script>
+<?php if (isset($hyvaCsp)) {
+    $hyvaCsp->registerInlineScript();
+} ?>

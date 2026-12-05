@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <tab id="mindzer" translate="label" sortOrder="900">
+            <label>Mindzer</label>
+        </tab>
+        <section id="mindzer_supplier" translate="label" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
+            <label>Supplier Products</label>
+            <tab>mindzer</tab>
+            <resource>Mindzer_SupplierProducts::config</resource>
+            <group id="api" translate="label" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                <label>Supplier API</label>
+                <field id="enabled" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Show Supplier Products on Product Pages</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="url" translate="label comment" type="text" sortOrder="20" showInDefault="1" showInWebsite="1">
+                    <label>API URL</label>
+                    <comment>Products endpoint, e.g. https://supplier-api.mindzerdev.click/v1/products</comment>
+                    <validate>required-entry validate-url</validate>
+                </field>
+                <field id="token" translate="label comment" type="obscure" sortOrder="30" showInDefault="1" showInWebsite="1">
+                    <label>Token</label>
+                    <comment>Sent in the "Token" request header. Stored encrypted.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+                <field id="private_key" translate="label comment" type="obscure" sortOrder="40" showInDefault="1" showInWebsite="1">
+                    <label>Private Key</label>
+                    <comment>Sent in the "Private-Key" request header. Stored encrypted.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+                <field id="cache_lifetime" translate="label comment" type="text" sortOrder="50" showInDefault="1" showInWebsite="1">
+                    <label>Cache Lifetime (seconds)</label>
+                    <comment>How long a successful API response is reused. Flush it at any time in System &gt; Cache Management ("Mindzer Supplier Products").</comment>
+                    <validate>required-entry validate-digits validate-zero-or-greater</validate>
+                </field>
+                <field id="timeout" translate="label" type="text" sortOrder="60" showInDefault="1" showInWebsite="1">
+                    <label>Request Timeout (seconds)</label>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>
