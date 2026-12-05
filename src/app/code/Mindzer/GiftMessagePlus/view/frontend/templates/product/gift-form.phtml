@@ -1,4 +1,12 @@
 <?php
+/**
+ * Rendered in the Hyva "product.info.additional" container, which sits OUTSIDE the add-to-cart <form>.
+ * The fields are tied to the form with the HTML form="product_addtocart_form" attribute, so they are
+ * still posted with the normal add-to-cart request.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
 
 /** @var \Mindzer\GiftMessagePlus\ViewModel\ProductGiftForm $viewModel */
 $viewModel = $block->getData('view_model');
@@ -18,7 +26,7 @@ if (!$viewModel->isEnabled()) {
               rows="3"
               class="form-input w-full"></textarea>
     <label class="flex items-center gap-2 mt-2">
-        <input type="checkbox" name="mindzer_gift_wrap" value="1" form="product_addtocart_form">
+        <input type="checkbox" id="mindzer_gift_wrap" name="mindzer_gift_wrap" value="1" form="product_addtocart_form">
         <span><?= $escaper->escapeHtml(__('Add gift wrapping (%1 per item)', $viewModel->getFormattedWrapFee())) ?></span>
     </label>
 </div>

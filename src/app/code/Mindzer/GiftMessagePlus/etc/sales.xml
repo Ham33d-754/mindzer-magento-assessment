@@ -5,4 +5,14 @@
             <item name="mindzer_giftwrap" instance="Mindzer\GiftMessagePlus\Model\Total\Quote\GiftWrapFee" sort_order="410"/>
         </group>
     </section>
+    <section name="order_invoice">
+        <group name="totals">
+            <item name="mindzer_giftwrap" instance="Mindzer\GiftMessagePlus\Model\Total\Invoice\GiftWrapFee" sort_order="400"/>
+        </group>
+    </section>
+    <section name="order_creditmemo">
+        <group name="totals">
+            <item name="mindzer_giftwrap" instance="Mindzer\GiftMessagePlus\Model\Total\Creditmemo\GiftWrapFee" sort_order="400"/>
+        </group>
+    </section>
 </config>

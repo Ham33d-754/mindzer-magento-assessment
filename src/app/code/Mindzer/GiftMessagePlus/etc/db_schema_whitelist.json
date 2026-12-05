@@ -10,5 +10,29 @@
             "mindzer_gift_message": true,
             "mindzer_gift_wrap": true
         }
+    },
+    "quote_address": {
+        "column": {
+            "mindzer_giftwrap_amount": true,
+            "base_mindzer_giftwrap_amount": true
+        }
+    },
+    "sales_order": {
+        "column": {
+            "mindzer_giftwrap_amount": true,
+            "base_mindzer_giftwrap_amount": true
+        }
+    },
+    "sales_invoice": {
+        "column": {
+            "mindzer_giftwrap_amount": true,
+            "base_mindzer_giftwrap_amount": true
+        }
+    },
+    "sales_creditmemo": {
+        "column": {
+            "mindzer_giftwrap_amount": true,
+            "base_mindzer_giftwrap_amount": true
+        }
     }
 }

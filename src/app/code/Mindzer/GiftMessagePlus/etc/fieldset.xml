@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+    Copies Mindzer gift data from the cart to the order when it is placed, using Magento's
+    standard conversion fieldsets (used by Quote\Item\ToOrderItem and Quote\Address\ToOrder).
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:DataObject/etc/fieldset.xsd">
+    <scope id="global">
+        <fieldset id="quote_convert_item">
+            <field name="mindzer_gift_message">
+                <aspect name="to_order_item"/>
+            </field>
+            <field name="mindzer_gift_wrap">
+                <aspect name="to_order_item"/>
+            </field>
+        </fieldset>
+        <fieldset id="sales_convert_quote_address">
+            <field name="mindzer_giftwrap_amount">
+                <aspect name="to_order"/>
+            </field>
+            <field name="base_mindzer_giftwrap_amount">
+                <aspect name="to_order"/>
+            </field>
+        </fieldset>
+    </scope>
+</config>

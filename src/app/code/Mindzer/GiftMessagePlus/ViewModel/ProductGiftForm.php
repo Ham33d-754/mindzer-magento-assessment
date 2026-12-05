@@ -10,19 +10,11 @@ use Mindzer\GiftMessagePlus\Model\Config;
 
 class ProductGiftForm implements ArgumentInterface
 {
-
-    public $config;
-    public $storeManager;
-    public $priceCurrency;
-
     public function __construct(
-        Config $config,
-        StoreManagerInterface $storeManager,
-        PriceCurrencyInterface $priceCurrency
+        private readonly Config $config,
+        private readonly StoreManagerInterface $storeManager,
+        private readonly PriceCurrencyInterface $priceCurrency
     ) {
-        $this->config = $config;
-        $this->storeManager = $storeManager;
-        $this->priceCurrency = $priceCurrency;
     }
 
     public function isEnabled(): bool

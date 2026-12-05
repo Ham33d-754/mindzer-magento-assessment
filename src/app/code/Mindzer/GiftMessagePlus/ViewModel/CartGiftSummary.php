@@ -9,15 +9,10 @@ use Mindzer\GiftMessagePlus\Model\Config;
 
 class CartGiftSummary implements ArgumentInterface
 {
-    public $checkoutSession;
-    public $config;
-
     public function __construct(
-        CheckoutSession $checkoutSession,
-        Config $config
+        private readonly CheckoutSession $checkoutSession,
+        private readonly Config $config
     ) {
-        $this->checkoutSession = $checkoutSession;
-        $this->config = $config;
     }
 
     public function getGiftItems(): array

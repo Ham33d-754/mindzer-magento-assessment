@@ -1,12 +1,16 @@
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Copies the gift fields from the add-to-cart request onto the quote item columns. -->
     <type name="Magento\Quote\Model\Quote\Item\Processor">
         <plugin name="mindzer_gift_message_copy_request" type="Mindzer\GiftMessagePlus\Plugin\Quote\ItemProcessorPlugin"/>
+    </type>
+    <!-- Keeps cart lines with different gift options from being merged into one line. -->
+    <type name="Magento\Catalog\Model\Product\Type\AbstractType">
+        <plugin name="mindzer_gift_message_separate_lines" type="Mindzer\GiftMessagePlus\Plugin\Catalog\SeparateGiftLinesPlugin"/>
     </type>
     <type name="Mindzer\GiftMessagePlus\ViewModel\CartGiftSummary">
         <arguments>
             <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
-            <argument name="config" xsi:type="object">Mindzer\GiftMessagePlus\Model\GiftConfig</argument>
         </arguments>
     </type>
 </config>

@@ -12,20 +12,19 @@ use Mindzer\GiftMessagePlus\Model\Config;
 
 /**
  * Adds the gift wrap fee to the cart totals: fee x number of wrapped units.
+ *
+ * Total::setTotalAmount() stores the amount as "mindzer_giftwrap_amount" (and the base amount as
+ * "base_mindzer_giftwrap_amount"). The totals collector copies those onto the quote address, and
+ * etc/fieldset.xml copies them from the address to the order when it is placed.
  */
 class GiftWrapFee extends AbstractTotal
 {
     public const CODE = 'mindzer_giftwrap';
 
-    public $config;
-    public $priceCurrency;
-
     public function __construct(
-        Config $config,
-        PriceCurrencyInterface $priceCurrency
+        private readonly Config $config,
+        private readonly PriceCurrencyInterface $priceCurrency
     ) {
-        $this->config = $config;
-        $this->priceCurrency = $priceCurrency;
         $this->setCode(self::CODE);
     }
 
@@ -35,6 +34,10 @@ class GiftWrapFee extends AbstractTotal
         Total $total
     ) {
         parent::collect($quote, $shippingAssignment, $total);
+
+        // Always start from zero so an address never keeps a stale fee from an earlier collect.
+        $total->setTotalAmount(self::CODE, 0);
+        $total->setBaseTotalAmount(self::CODE, 0);
 
         $items = $shippingAssignment->getItems();
         if (!count($items)) {
@@ -54,6 +57,9 @@ class GiftWrapFee extends AbstractTotal
             if ((int) $item->getData('mindzer_gift_wrap') === 1) {
                 $wrappedQty += (float) $item->getQty();
             }
+        }
+        if ($wrappedQty <= 0) {
+            return $this;
         }
 
         $baseAmount = $wrappedQty * $this->config->getWrapFee($storeId);

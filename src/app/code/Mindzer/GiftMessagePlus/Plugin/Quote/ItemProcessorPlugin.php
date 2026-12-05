@@ -8,14 +8,19 @@ use Magento\Framework\DataObject;
 use Magento\Quote\Model\Quote\Item;
 use Magento\Quote\Model\Quote\Item\Processor;
 use Mindzer\GiftMessagePlus\Model\Config;
+use Mindzer\GiftMessagePlus\Model\GiftRequest;
 
 /**
  * Copies the gift message and gift wrap choice from the add-to-cart request to the cart item.
+ *
+ * Processor::prepare() is called for every product added to the cart (and again when a cart
+ * line is reconfigured), with the buy request that came from the product page form.
  */
 class ItemProcessorPlugin
 {
     public function __construct(
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly GiftRequest $giftRequest
     ) {
     }
 
@@ -26,8 +31,9 @@ class ItemProcessorPlugin
      * @param DataObject $request
      * @param Product $candidate
      * @return mixed
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
-    public function afterPrepareItem(
+    public function afterPrepare(
         Processor $subject,
         $result,
         Item $item,
@@ -44,11 +50,9 @@ class ItemProcessorPlugin
             return $result;
         }
 
-        $message = trim((string) $request->getData('mindzer_gift_message'));
-        if ($message !== '') {
-            $item->setData('mindzer_gift_message', mb_substr($message, 0, Config::MAX_MESSAGE_LENGTH));
-        }
-        $item->setData('mindzer_gift_wrap', $request->getData('mindzer_gift_wrap') ? 1 : 0);
+        $message = $this->giftRequest->getMessage($request);
+        $item->setData('mindzer_gift_message', $message !== '' ? $message : null);
+        $item->setData('mindzer_gift_wrap', $this->giftRequest->isWrapRequested($request) ? 1 : 0);
 
         return $result;
     }

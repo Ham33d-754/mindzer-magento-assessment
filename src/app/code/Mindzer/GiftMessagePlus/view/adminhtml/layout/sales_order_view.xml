@@ -7,5 +7,8 @@
                    template="Mindzer_GiftMessagePlus::order/gift-messages.phtml"
                    after="-"/>
         </referenceContainer>
+        <referenceBlock name="order_totals">
+            <block class="Mindzer\GiftMessagePlus\Block\Sales\Totals\GiftWrap" name="mindzer.giftwrap.total.order_totals"/>
+        </referenceBlock>
     </body>
 </page>
