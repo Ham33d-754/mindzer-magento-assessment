@@ -1,0 +1,29 @@
+Part 3 timings for https://magento.test/women/tops-women.html
+Date: 2026-12-05 15:49 UTC
+
+=== BEFORE (original code) (7fc3973:src/app/code/Mindzer/EcoRating) ===
+%message% 0/9 [>---------------------------]   0% < 1 ms 119.0 MiB
+Proxies code generation... 0/9 [>------------------------]   0% < 1 ms 119.0 MiB
+Proxies code generation... 1/9 [==>----------------------]  11% 1 s 123.0 MiB
+Repositories code generation... 1/9 [==>--------------------]  11% 1 s 123.0 MiB
+Repositories code generation... 2/9 [=====>-----------------]  22% 6 s 256.0 MiB
+Service data attributes generation... 2/9 [===>-------------]  22% 6 s 256.0 MiB
+Service data attributes generation... 3/9 [=====>-----------]  33% 7 s 256.0 MiB
+Application code generator... 3/9 [=====>-----------]  33% 7 s 256.0 MiB
+Application code generator... 4/9 [=======>---------]  44% 15 s 278.0 MiB
+Interceptors generation... 4/9 [=======>---------]  44% 15 s 278.0 MiB
+Interceptors generation... 5/9 [=========>-------]  55% 47 s 322.0 MiB
+Area configuration aggregation... 5/9 [=========>-------]  55% 47 s 322.0 MiB
+Area configuration aggregation... 6/9 [===========>-----]  66% 52 s 436.0 MiB
+Interception cache generation... 6/9 [===========>-----]  66% 52 s 436.0 MiB
+Interception cache generation... 7/9 [=============>---]  77% 58 s 434.0 MiB
+App action list generation... 7/9 [=============>---]  77% 58 s 434.0 MiB
+Plugin list generation... 8/9 [===============>-]  88% 58 s 434.0 MiB
+Plugin list generation... 9/9 [=================] 100% 1 min, 1 s 434.0 MiB  BEFORE (original code), caches off run 1: HTTP 200, time to first byte 30.145164s
+  BEFORE (original code), caches off run 2: HTTP 200, time to first byte 28.305022s
+  BEFORE (original code), caches off run 3: HTTP 200, time to first byte 27.272455s
+  BEFORE (original code), caches off run 4: HTTP 200, time to first byte 25.887899s
+  BEFORE (original code), caches off run 5: HTTP 200, time to first byte 25.943098s
+  BEFORE (original code), caches on  run 1: HTTP 200, time to first byte 28.099099s, cache MISS
+  BEFORE (original code), caches on  run 2: HTTP 200, time to first byte 28.566576s, cache MISS
+  BEFORE (original code), caches on  run 3: HTTP 200, time to first byte 31.538483s, cache MISS
