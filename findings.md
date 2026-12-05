@@ -15,13 +15,13 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 
 | Part | State | What is left |
 |---|---|---|
-| 1. Setup | Store, Hyvä and child theme work; 19 sample-data modules installed | **1.A** import not run yet (`setup:upgrade`), so still no categories / navigation bar. Images blocked by a 403 (optional, GitHub workaround). Blocks Parts 3 and 4 |
+| 1. Setup | Done: store, Hyvä, child theme, sample data imported (40 categories, 2,041 products) | Confirm the navigation bar; product images optional (1.A step 2) |
 | 2. Gift Message Plus | Main flow passed, "Gift Wrapping" row passed | Re-test separate cart lines (**2.B**), then order / invoice / credit memo checks |
-| 3. Slow category pages | Code fixed and reviewed | **Blocked by 1.A**: no category page to time. Note: `main` briefly had the original slow code (see 3.A) |
-| 4. Frequently Bought Together | Built | **Blocked by 1.A**: needs products with related products |
+| 3. Slow category pages | Code fixed and reviewed | **Timings not captured yet** (3.B): run `scripts/measure-part3.sh` |
+| 4. Frequently Bought Together | Built | Ready to test now that products exist |
 | 5. Supplier API products | Block renders | **5.A** products do not load: waiting for the log line |
 
-**Order of work:** step 0 → 1.A → 2.B → 3 → 4 → 5.A.
+**Order of work:** step 0 → Part 3 timings (3.B) → 2.B → 4 → 5.A.
 
 ---
 
@@ -57,9 +57,13 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 | Child theme CSS rebuild (`bin/hyva-build`) | Passed |
 | Step 0 on the latest code | Passed |
 | Sample-data modules installed with Composer (19 packages, without images) | Passed |
-| Sample data imported; categories and navigation bar | **Open**: see 1.A, step 3 |
+| Sample data imported (`setup:upgrade`, reindex) | Passed: 40 categories, 2,041 products |
+| Top-level categories present | Passed: What's New, Women, Men, Gear, Collections, Training, Promotions, Sale |
+| Products shown on the storefront | Passed |
+| Navigation bar shows the categories | To confirm (not stated in the results) |
+| Product images | Not installed (`sample-data-media` refused with 403); placeholders shown. Optional: 1.A step 2 |
 
-### Problem 1.A: no categories and no navigation bar (sample data)
+### Problem 1.A: no categories and no navigation bar (sample data): solved
 
 **Evidence from the store**
 - Before: the database had only `Root Catalog` (id 1) and `Default Category` (id 2), and 1 product. `/women/tops-women.html` returned 404. Hyvä's menu lists the subcategories of the store's root category; there were none, so there was no navigation bar.
@@ -72,7 +76,9 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 | `composer show \| grep sample-data` and `module:status \| grep SampleData` | Only `magento/module-sample-data` / `Magento_SampleData` (the core helper). Confirmed: no sample-data module was installed. |
 | `composer remove magento/sample-data-media --no-update`, `composer update magento/sample-data-media`, `composer install` | **Passed.** The image package was removed from `composer.json` / `composer.lock` and the **19 sample-data modules were installed** (all 100.4.5). `composer install` afterwards: `Nothing to install, update or remove`. Composer also reported some abandoned packages and two security advisories for one package (normal for a Magento 2.4.9 dependency tree; not caused by sample data). |
 | Access test for the image archive | `HTTP 403 after 0 redirect(s), 9 bytes`. |
-| Import into the database (`setup:upgrade`) | **Not run yet**: `app/etc/config.php` does not list the new modules yet. |
+| Import into the database (`setup:upgrade`, `setup:di:compile`, `indexer:reindex`, `cache:flush`) | **Passed.** `app/etc/config.php` now enables the 19 sample-data modules (committed in `b779524`/`7623377`; the other lines in that diff only changed order). |
+| Database check | **Passed.** 40 categories, 2,041 products; level-2 categories What's New (38), Women (20), Men (11), Gear (3), Collections (7), Training (9), Promotions (29), Sale (37). |
+| Storefront | **Passed.** Products appear. |
 
 **What the 403 means**
 - The 403 comes **directly from repo.magento.com** (0 redirects, and a 9-byte reply, the length of the word `Forbidden`). My earlier idea that the hand-written test caused it by forwarding credentials to a download server is therefore wrong: there was no redirect.
@@ -82,7 +88,8 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 - **Credentials:** the Marketplace keys and the Hyvä token were shown during troubleshooting; rotate them (Marketplace: account > Access Keys; Hyvä: your Hyvä account). `src/auth.json` is git-ignored; keep it that way.
 
 ### Steps to solve
-1. Done: the 19 sample-data modules are installed (see the table).
+Steps 1 (install the modules) and 3–6 (import, check the database, check the storefront, commit `config.php`) are done. What is left:
+1. **Confirm the navigation bar** shows the categories on `https://magento.test` (desktop and mobile menu).
 2. **Optional: add the product images from GitHub** (about 1 GB; downloads only `pub/media`). In markshust/docker-magento, `pub/media` lives inside the container, so the files are copied in with `docker compose cp`:
    ```bash
    git clone --depth 1 --filter=blob:none --sparse https://github.com/magento/magento2-sample-data.git /tmp/m2-sample-data
@@ -90,29 +97,9 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
    docker compose cp /tmp/m2-sample-data/pub/media/. phpfpm:/var/www/html/pub/media/
    docker compose exec -u root phpfpm chown -R app:app /var/www/html/pub/media
    rm -rf /tmp/m2-sample-data
-   ```
-   This can also be done after step 3; product image paths are stored in the database and the files are looked up when a page is shown. If you skip it, products show the placeholder image.
-3. **Import the sample data and rebuild the indexes** (the first `setup:upgrade` takes several minutes):
-   ```bash
-   docker compose exec phpfpm bin/magento setup:upgrade
-   docker compose exec phpfpm bin/magento setup:di:compile
-   docker compose exec phpfpm bin/magento indexer:reindex
    docker compose exec phpfpm bin/magento cache:flush
    ```
-   This time `setup:upgrade` must **not** say `Nothing to import`; it lists the sample-data modules as they install. Afterwards `docker compose exec phpfpm bin/magento module:status | grep SampleData` lists the `Magento_*SampleData` modules.
-4. **Check the database:**
-   ```bash
-   docker compose exec db sh -c 'mariadb -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "
-   SELECT COUNT(*) AS categories FROM catalog_category_entity;
-   SELECT COUNT(*) AS products FROM catalog_product_entity;
-   SELECT e.entity_id, v.value AS name FROM catalog_category_entity e
-   JOIN catalog_category_entity_varchar v ON v.entity_id = e.entity_id AND v.store_id = 0
-    AND v.attribute_id = (SELECT attribute_id FROM eav_attribute WHERE attribute_code = \"name\" AND entity_type_id = 3)
-   WHERE e.level = 2 ORDER BY e.position;"'
-   ```
-   Expected: about 40 categories, about 2,000 products, and level-2 categories such as What's New, Women, Men, Gear, Training, Sale.
-5. **Check the storefront:** the navigation bar shows the categories, and `https://magento.test/women/tops-women.html` lists products.
-6. **Commit:** `src/app/etc/config.php` (it will list the sample-data modules after step 3). `src/composer.json` and `src/composer.lock` are already committed (`1f6892d`/`0ae67c4`). Never commit `src/auth.json`, `src/vendor/` or `src/pub/media/` (all git-ignored).
+   Product image paths are already in the database, so no re-import is needed. Never commit `src/pub/media/` (git-ignored).
 
 ---
 
@@ -174,42 +161,36 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 | Check | Result |
 |---|---|
 | Code review against the original module (same products, order, attributes, labels, formula) | Passed (static review) |
-| Before/after load times | **Blocked by 1.A** (no category pages) |
-| Ratings unchanged after the fix | Blocked by 1.A |
-| Category page served from Full Page Cache (`HIT` on repeat requests) | Blocked by 1.A |
+| Category page exists (`women/tops-women.html`) | Passed (after sample data, 1.A) |
+| Before/after load times | **Not captured**: see 3.B |
+| Ratings unchanged after the fix | Not tested yet |
+| Category page served from Full Page Cache (`HIT` on repeat requests) | Not tested yet |
 
 ### Problem 3.A: the original slow code was committed to `main` (solved)
-- **Seen in the repository:** commit `0ce205c` ("trouble shooting") replaced `src/app/code/Mindzer/EcoRating` with the original module (identical to the untouched copy in the repository root). This is what step 1 of the timing procedure does locally, but it was committed, so `main` lost the Part 3 fix.
-- **Fix:** the fixed module was restored from `840b6fa`.
-- **To avoid it next time:** after measuring "before", restore the fix with `git checkout HEAD -- src/app/code/Mindzer/EcoRating` **before** committing anything, and check `git status` shows no changes under `EcoRating`.
+- Commit `0ce205c` replaced `src/app/code/Mindzer/EcoRating` with the original module, so `main` lost the Part 3 fix. Restored in `54832a4`. `main` has the fixed code (checked: it differs from the original in all four changed files).
+
+### Problem 3.B: the first timing run produced no numbers
+- **What the results show:** the cache flush, `cache:disable` and `cache:enable` commands ran, but no timing lines were recorded: no `time_starttransfer` values and no `X-Magento-Cache-Debug` headers.
+- **Which code was measured is unclear:** the "before" step (`git checkout 0bebcaf~1 -- src/app/code/Mindzer/EcoRating`) is not in the results, and the final `git checkout HEAD -- ...` reported no changes, so the working copy already had the fixed code. Even with numbers, both runs would have measured the fixed code.
+- **A problem with the earlier manual steps:** the store runs with compiled dependency injection (`setup:di:compile` was run). The original and fixed `CategoryEcoPanel` have different constructors, so switching the code without recompiling can make the category page fail. The manual steps did not recompile.
+- **Fix:** one script, `scripts/measure-part3.sh`, does the whole measurement: it switches to the original code, recompiles, times 5 requests with caches off and 5 with caches on (each line shows the HTTP status, so a failing page is visible, and the cache header), then does the same for the fixed code, restores the fixed code and saves everything to `part3-timings.txt`.
 
 ### Steps to solve
-1. Solve 1.A first. Use a category with configurable products, for example `women/tops-women.html`.
-2. **"Before":** temporarily put back the original code (do not commit this):
+1. Pull, and make sure nothing is uncommitted in `src/app/code/Mindzer/EcoRating` (the script refuses to run otherwise).
+2. Run the script (Ubuntu, project root). It takes a few minutes because it recompiles twice:
    ```bash
-   git checkout 0bebcaf~1 -- src/app/code/Mindzer/EcoRating
-   docker compose exec phpfpm bin/magento cache:flush
+   cd ~/Sites/magento
+   bash scripts/measure-part3.sh
    ```
-3. Time the page uncached (5 runs; `-k` because the local certificate is not trusted):
-   ```bash
-   docker compose exec phpfpm bin/magento cache:disable full_page block_html
-   for i in 1 2 3 4 5; do curl -sk -o /dev/null -w "%{time_starttransfer}\n" https://magento.test/women/tops-women.html; done
-   ```
-4. Time it with caching on and look at the cache header:
-   ```bash
-   docker compose exec phpfpm bin/magento cache:enable full_page block_html
-   for i in 1 2 3 4 5; do curl -sk -o /dev/null -D - -w "%{time_starttransfer}\n" https://magento.test/women/tops-women.html | grep -i -e x-magento-cache-debug -e '^[0-9]'; done
-   ```
-   Before the fix the header says `MISS` every time. If no `X-Magento-Cache-Debug` header appears, the store is in production mode; use the times alone.
-5. Take a screenshot of the eco ratings panel.
-6. **"After":** restore the fix and repeat steps 3–4:
-   ```bash
-   git checkout HEAD -- src/app/code/Mindzer/EcoRating
-   git status --short src/app/code/Mindzer/EcoRating   # must print nothing
-   docker compose exec phpfpm bin/magento cache:flush
-   ```
-   Repeat requests in step 4 should now say `HIT`.
-7. Check the ratings match the screenshot, and put the median times into report.md, Part 3 ("Load time before / after").
+   Another category can be passed as an argument, e.g. `bash scripts/measure-part3.sh https://magento.test/men/tops-men.html`.
+3. Check the output:
+   - every line shows `HTTP 200`. A `404` means the URL is wrong; a `500` means the code switch failed (check `var/log/exception.log`);
+   - **BEFORE, caches on**: the cache header says `MISS` on every run (the original `cacheable="false"` turns off Full Page Cache for the page);
+   - **AFTER, caches on**: `HIT` from the second run on;
+   - the last check prints nothing (fixed code restored).
+   If the script stops early, run `git checkout HEAD -- src/app/code/Mindzer/EcoRating` and `docker compose exec phpfpm bin/magento setup:di:compile` to get back to the fixed code.
+4. Open the category page and compare the eco ratings panel with a screenshot taken during the "before" run if possible (ratings must be identical).
+5. Commit and push `part3-timings.txt`. The medians go into report.md, Part 3 ("Load time before / after").
 
 ---
 
@@ -218,12 +199,12 @@ All commands run in the **Ubuntu** terminal from `~/Sites/magento`. The database
 ### Test results
 | Check | Result |
 |---|---|
-| Block shows up to 3 related products, total updates when ticking | Blocked by 1.A |
-| One click adds everything; mini cart updates without reload | Blocked by 1.A |
-| Main product with options: the button asks for the options first | Blocked by 1.A |
+| Block shows up to 3 related products, total updates when ticking | Not tested yet (unblocked) |
+| One click adds everything; mini cart updates without reload | Not tested yet (unblocked) |
+| Main product with options: the button asks for the options first | Not tested yet (unblocked) |
 
 ### Steps to solve
-1. Solve 1.A. Sample data already gives many products Related Products; otherwise, in the admin, Catalog > Products > a simple product > "Related Products, Up-Sells, and Cross-Sells" > Add Related Products, pick 3–4 simple in-stock products, save, and `cache:flush`.
+1. Sample data is now installed and gives many products Related Products; otherwise, in the admin, Catalog > Products > a simple product > "Related Products, Up-Sells, and Cross-Sells" > Add Related Products, pick 3–4 simple in-stock products, save, and `cache:flush`.
 2. Open that product: below the main section, the "Frequently Bought Together" block shows it plus up to 3 related products, ticked, with a combined total.
 3. Untick and tick: the total changes straight away.
 4. Click the add-all button. Without a page reload, the mini cart count goes up, the cart has all ticked products, and a success message appears. In the browser's Network tab there is one POST to `checkout/cart/add` with `related_product` set.
