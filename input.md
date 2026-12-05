@@ -207,6 +207,14 @@ docker compose exec phpfpm grep -n "getData(self::CODE\|getTotalAmount(self::COD
 
 ## Commands Output
 
+### Storefront verification
+
+After installing sample data:
+
+- Navigation bar displays the product categories.
+- Product images are visible on the storefront.
+- Products are available in the catalog.
+
 ### Sample Data package verification
 
 **Command:**
@@ -235,7 +243,7 @@ Magento_SampleData
 
 ### Sample Data package installation
 
-**Commands executed:**
+The following commands were executed:
 
 ```bash
 docker compose exec phpfpm composer remove magento/sample-data-media --no-update
@@ -269,7 +277,7 @@ magento/module-widget-sample-data (100.4.5)
 magento/module-wishlist-sample-data (100.4.5)
 ```
 
-Composer completed installation and generated autoload files. It also reported several abandoned packages and two security vulnerability advisories affecting one package.
+Composer completed installation and generated autoload files. It also reported abandoned packages and two security vulnerability advisories affecting one package.
 
 The subsequent `composer install` reported:
 
@@ -280,18 +288,16 @@ Generating autoload files
 
 ### Sample Data media archive access test
 
-A request was made to test access to the protected Magento sample-data media archive using the saved Composer authentication credentials.
-
-**Output:**
+The request to access the protected Magento sample-data media archive returned:
 
 ```text
 HTTP 403 after 0 redirect(s), 9 bytes, 13 bytes/s
 ```
 
-**Result:**
+Result:
 
 - The 19 sample-data module packages were installed.
-- The `magento/sample-data-media` archive remained inaccessible and returned HTTP 403.
+- The `magento/sample-data-media` archive remained inaccessible.
 - The media package was removed from the Composer dependency installation.
 
 ### Catalog data verification
@@ -337,75 +343,61 @@ WHERE e.level = 2 ORDER BY e.position;"'
 +-----------+-------------+
 ```
 
-**Result:**
+Result:
 
-- 40 catalog categories are present.
-- 2,041 products are present.
-- The main catalog categories are available.
-- Products now appear on the storefront.
+- 40 catalog categories.
+- 2,041 products.
+- Main catalog categories are available.
+- Products and product images are visible on the storefront.
 
 ### Part 3 — Category page performance testing
 
-**Cache flush:**
+**Script executed:**
 
 ```bash
-docker compose exec phpfpm bin/magento cache:flush
+bash scripts/measure-part3.sh
 ```
 
-Output:
+Target URL:
 
 ```text
-Flushed cache types:
-config
-layout
-block_html
-collections
-reflection
-db_ddl
-compiled_config
-eav
-customer_notification
-config_integration
-config_integration_api
-graphql_query_resolver_result
-full_page
-config_webservice
-translate
-mindzer_supplier_products
+https://magento.test/women/tops-women.html
 ```
 
-**Disable full-page and block HTML caches:**
+Date: 2026-12-05 15:49 UTC
 
-```bash
-docker compose exec phpfpm bin/magento cache:disable full_page block_html
-for i in 1 2 3 4 5; do curl -sk -o /dev/null -w "%{time_starttransfer}\n" https://magento.test/women/tops-women.html; done
-```
+**Before — Original EcoRating implementation (7fc3973)**
 
-Output:
+The script ran dependency injection/code generation before measuring the page.
 
-```text
-Changed cache status:
-                    block_html: 1 -> 0
-                     full_page: 1 -> 0
-```
+**Caches disabled — 5 requests:**
 
-**Re-enable full-page and block HTML caches:**
+| Run | HTTP status | Time to first byte |
+| --- | ----------: | -----------------: |
+| 1   |         200 |        30.145164 s |
+| 2   |         200 |        28.305022 s |
+| 3   |         200 |        27.272455 s |
+| 4   |         200 |        25.887899 s |
+| 5   |         200 |        25.943098 s |
 
-```bash
-docker compose exec phpfpm bin/magento cache:enable full_page block_html
-for i in 1 2 3 4 5; do curl -sk -o /dev/null -D - -w "%{time_starttransfer}\n" https://magento.test/women/tops-women.html | grep -i -e x-magento-cache-debug -e '^[0-9]'; done
-```
+<text>Median: **27.272455 seconds**</text>
 
-Output:
+**Caches enabled — 3 requests before interruption:**
 
-```text
-Changed cache status:
-                    block_html: 0 -> 1
-                     full_page: 0 -> 1
-Cleaned cache types:
-block_html
-full_page
-```
+| Run | HTTP status | Time to first byte | Cache |
+| --- | ----------: | -----------------: | ----- |
+| 1   |         200 |        28.099099 s | MISS  |
+| 2   |         200 |        28.566576 s | MISS  |
+| 3   |         200 |        31.538483 s | MISS  |
+
+The script was interrupted with Ctrl+C after the third cached request. All three recorded responses were cache MISS.
+
+**Result:**
+
+- The category page returned HTTP 200.
+- Uncached median TTFB was 27.272455 seconds.
+- Cached measurements were incomplete and all returned MISS.
+- These results represent the original implementation, not the final fixed implementation.
 
 ### Restore original EcoRating implementation
 
@@ -413,46 +405,95 @@ full_page
 
 ```bash
 git checkout HEAD -- src/app/code/Mindzer/EcoRating
-```
-
-Then checked the Git status:
-
-```bash
 git status --short src/app/code/Mindzer/EcoRating
 ```
 
-Output: no changes printed.
+The Git status command printed no changes.
 
-**Final cache flush:**
+A cache flush was then executed:
 
 ```bash
 docker compose exec phpfpm bin/magento cache:flush
 ```
 
+Result:
+
+- Original committed EcoRating implementation restored.
+- No remaining Git changes in the EcoRating directory.
+- Cache flush completed successfully.
+
+### Supplier API configuration and logs
+
+**API URL:**
+
+```bash
+docker compose exec phpfpm bin/magento config:show mindzer_supplier/api/url
+```
+
 Output:
 
 ```text
-Flushed cache types:
-config
-layout
-block_html
-collections
-reflection
-db_ddl
-compiled_config
-eav
-customer_notification
-config_integration
-config_integration_api
-graphql_query_resolver_result
-full_page
-config_webservice
-translate
-mindzer_supplier_products
+https://supplier-api.mindzerdev.click/v1/products
 ```
 
-**Result:**
+**API enabled status:**
 
-- The original committed EcoRating implementation was restored.
-- Git reported no remaining changes in the EcoRating directory.
-- Magento cache flush completed successfully.
+```bash
+docker compose exec phpfpm bin/magento config:show mindzer_supplier/api/enabled
+```
+
+Output:
+
+```text
+1
+```
+
+**Supplier API log inspection:**
+
+```bash
+docker compose exec phpfpm sh -c "grep -h 'Mindzer supplier products' var/log/system.log var/log/exception.log 2>/dev/null | tail -5"
+```
+
+Output:
+
+```text
+[2026-12-05T09:47:12.664960+00:00] main.ERROR: Mindzer supplier products: Supplier API returned HTTP 400  [] []
+[2026-12-05T12:29:32.006918+00:00] main.ERROR: Mindzer supplier products: Supplier API request failed: Could not resolve host: supplier-api.mindzerdev.click [] []
+[2026-12-05T15:17:09.262485+00:00] main.ERROR: Mindzer supplier products: Supplier API returned HTTP 400  [] []
+[2026-12-05T15:17:35.125111+00:00] main.ERROR: Mindzer supplier products: Supplier API returned HTTP 400  [] []
+[2026-12-05T15:56:02.872631+00:00] main.ERROR: Mindzer supplier products: Supplier API returned HTTP 400  [] []
+```
+
+Result:
+
+- Supplier API integration is enabled.
+- The configured API endpoint is saved.
+- Logs show HTTP 400 responses and one DNS resolution failure.
+- Supplier product retrieval is not yet working consistently.
+
+### Part 4 — Frequently Bought Together
+
+**Current test results:**
+
+| Check                                                               | Result     |
+| ------------------------------------------------------------------- | ---------- |
+| Block shows up to 3 related products and total updates when ticking | Not tested |
+| One click adds everything; mini cart updates without reload         | Not tested |
+| Main product with options asks for required options first           | Not tested |
+
+**Observed issue:**
+
+The Frequently Bought Together feature is currently affected following the sample-data/catalog changes. The expected storefront behavior has not yet been verified.
+
+**Expected behavior:**
+
+1. Display the main product and up to 3 related products.
+2. Keep products selected by default and update the combined total when selections change.
+3. Add the main product and selected related products with one click.
+4. Update the mini cart without a page reload.
+5. Require configurable product options before adding the main product.
+6. Display no Alpine.js or CSP errors in the browser console.
+
+The `reload-customer-section-data` event still needs to be verified against Hyvä 1.5.5 if the mini cart does not refresh.
+
+**Status:** Part 4 testing is pending.
